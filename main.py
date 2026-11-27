@@ -494,6 +494,15 @@ def change_borrower(conn, loan_draft, borrower_type):
 
     return loan_draft
 
+def change_amount(loan_draft):
+    name = loan_draft.name
+    
+    amount = retry_until_valid(get_valid_loan_amount, name)
+
+    loan_draft.amount = amount
+
+    return loan_draft
+
 def add_loan(conn):
     while True:
         try:
