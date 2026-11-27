@@ -487,6 +487,7 @@ def change_borrower(conn, loan_draft, borrower_type):
         loan_draft.borrower_db_id = None
 
     else:
+        display_borrowers(conn, config)
         borrower = retry_until_valid(get_valid_borrower_record, conn, config)
 
         loan_draft.name = borrower["name"]
@@ -497,11 +498,25 @@ def change_borrower(conn, loan_draft, borrower_type):
 def change_amount(loan_draft):
     name = loan_draft.name
     
-    amount = retry_until_valid(get_valid_loan_amount, name)
-
-    loan_draft.amount = amount
+    loan_draft.amount = retry_until_valid(get_valid_loan_amount, name)
 
     return loan_draft
+
+def review_loan_draft(conn, loan_draft, borrower_type):
+    while True:
+        loan_confirmation = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(loan_draft), loan_confirmation_options)
+
+        if loan_confirmation == 1:
+            return loan_draft
+
+        if loan_confirmation == 2:
+            return change_borrower(conn, loan_draft, borrower_type)
+
+        if loan_confirmation == 3:
+            return change_amount(loan_draft)
+
+        if loan_confirmation == 4:
+            return None
 
 def add_loan(conn):
     while True:
