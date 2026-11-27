@@ -510,13 +510,19 @@ def review_loan_draft(conn, loan_draft, borrower_type):
             return loan_draft
 
         if loan_confirmation == 2:
-            return change_borrower(conn, loan_draft, borrower_type)
+            loan_draft = change_borrower(conn, loan_draft, borrower_type)
 
         if loan_confirmation == 3:
-            return change_amount(loan_draft)
+            loan_draft = change_amount(loan_draft)
 
         if loan_confirmation == 4:
             return None
+
+def get_or_create_borrower_db_id(conn, confirmed_loan):
+    if confirmed_loan.borrower_type == "external" and confirmed_loan.borrower_db_id is None:
+        return insert_new_borrower_into_borrowers_table_and_return_db_id(conn, confirmed_loan.name)
+
+    return confirmed_loan.borrower_db_id
 
 def add_loan(conn):
     while True:
@@ -530,14 +536,21 @@ def add_loan(conn):
                 continue
 
             if borrower_config == 2:
-                draft_loan = external_borrower_path(conn, borrower_config)
-
-                loan_confirmation = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(draft_loan), loan_confirmation_options)
+                loan_draft = external_borrower_path(conn, borrower_config)
 
             else:
-                draft_loan = existing_borrower_path(conn, borrower_config)
+                loan_draft = existing_borrower_path(conn, borrower_config)
 
-                loan_confirmation = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(draft_loan), loan_confirmation_options)
+            confirmed_loan = review_loan_draft(conn, loan_draft, borrower_config)
+
+            if confirmed_loan is None:
+                continue
+
+            borrower_db_id = get_or_create_borrower_db_id(conn, confirmed_loan)
+            amount = confirmed_loan.amount
+            borrower_type = confirmed_loan.borrower_type
+
+            create_loan(conn, borrower_db_id, borrower_type, amount)
 
         except ValueError as e:
             print(e)
