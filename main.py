@@ -479,6 +479,21 @@ def external_borrower_path(conn, borrower_config):
         else:
            return existing_borrower_path(conn, borrower_config)
 
+def change_borrower(conn, loan_draft, borrower_type):
+    config = borrower_configs[borrower_type]
+
+    if loan_draft.borrower_type == "external" and loan_draft.borrower_db_id is None:
+        loan_draft.name = retry_until_valid(validate_new_external_borrower_name)
+        loan_draft.borrower_db_id = None
+
+    else:
+        borrower = retry_until_valid(get_valid_borrower_record, conn, config)
+
+        loan_draft.name = borrower["name"]
+        loan_draft.borrower_db_id = borrower["db_id"]
+
+    return loan_draft
+
 def add_loan(conn):
     while True:
         try:
