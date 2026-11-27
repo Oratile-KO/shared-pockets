@@ -290,10 +290,11 @@ def create_loan(conn, db_id, borrower_type, amount):
     conn.commit()
 
 @dataclass
-class Draftloan:
+class LoanDraft:
     borrower_type: str
     name: str
     amount: float
+    borrower_db_id: int | None = None
     date_issued: date = field(default_factory=date.today)
 
 menu_options = [1, 2, 3]
@@ -452,9 +453,7 @@ def existing_borrower_path(conn, borrower_config):
 
     amount = retry_until_valid(get_valid_loan_amount, borrower["name"])
 
-    #create_loan(conn, borrower_db_id, borrower_type, amount)
-
-    return Draftloan(borrower_type, borrower["name"], amount)
+    return LoanDraft(borrower_type, borrower["name"], amount, borrower_db_id)
 
 def external_borrower_path(conn, borrower_config):
     config = borrower_configs[borrower_config]
@@ -475,11 +474,7 @@ def external_borrower_path(conn, borrower_config):
 
             amount = retry_until_valid(get_valid_loan_amount, first_time_external_borrower_name)
 
-            #borrower_db_id = insert_new_borrower_into_borrowers_table_and_return_db_id(conn, first_time_external_borrower_name)
-
-            #create_loan(conn, borrower_db_id, config["borrower_type"], amount)
-
-            return Draftloan(config["borrower_type"], first_time_external_borrower_name, amount)
+            return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount)
 
         else:
            return existing_borrower_path(conn, borrower_config)
