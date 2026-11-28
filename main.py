@@ -265,10 +265,8 @@ def has_members(conn):
     """)
     return cursor.fetchone()[0]
 
-def create_loan(conn, db_id, borrower_type, amount):
+def create_loan(conn, db_id, borrower_type, amount, date_issued):
     loan_id = generate_id(conn, "loans", "loan_id", "L")
-
-    date_issued = datetime.now().strftime("%Y-%m-%d")
 
     status = "open"
 
@@ -287,7 +285,7 @@ def create_loan(conn, db_id, borrower_type, amount):
 
     conn.execute(query, (member_id, borrower_id, borrower_type, amount, loan_id, date_issued, status))
 
-    conn.commit()
+    return loan_id
 
 @dataclass
 class LoanDraft:
