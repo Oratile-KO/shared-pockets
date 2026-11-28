@@ -307,13 +307,16 @@ def format_menu_options(valid_options):
 def get_borrower_menu_input():  
     return input("Please select borrower type: \n1. Member \n2. External Borrower \n3. Close\n").strip()
 
-def loan_summary(loan): 
-    return f"{loan.amount:,.2f} to {loan.name}"
+def loan_draft_summary(loan): 
+    print_separator(30)
+    print("\tLOAN SUMMARY")
+    print_separator(30)
+    print(f"\nBORROWER TYPE:\t{loan.borrower_type} \nBORROWER:\t{loan.name} \nAMOUNT:\t\tR{loan.amount:.2f} \nDATE ISSUED:\t{loan.date_issued:%d %b %Y}\n")
+    print_separator(30)
 
 def get_loan_confirmation_input(loan):
-    formmatted_message = loan_summary(loan)
-
-    return input(f"\nYou are about to issue a loan of R{formmatted_message}:\n1. Confirm \n2. Change amount \n3. Change borrower \n4. Cancel \n")
+    loan_draft_summary(loan)
+    return input(f"\nYou are about to issue a loan: \n1. Confirm loan \n2. Change borrower \n3. Change amount \n4. Cancel \n")
 
 def build_invalid_input_message(valid_options):
     formatted_message = format_menu_options(valid_options)
@@ -465,9 +468,9 @@ def external_borrower_path(conn, borrower_config):
             continue
 
         if external_config_selection == 3:
-            break
+            return None
 
-        if external_config_selection == 1:
+        elif external_config_selection == 1:
             first_time_external_borrower_name = retry_until_valid(validate_new_external_borrower_name)
 
             amount = retry_until_valid(get_valid_loan_amount, first_time_external_borrower_name)
@@ -482,7 +485,6 @@ def change_borrower(conn, loan_draft, borrower_type):
 
     if loan_draft.borrower_type == "external" and loan_draft.borrower_db_id is None:
         loan_draft.name = retry_until_valid(validate_new_external_borrower_name)
-        loan_draft.borrower_db_id = None
 
     else:
         display_borrowers(conn, config)
@@ -491,14 +493,8 @@ def change_borrower(conn, loan_draft, borrower_type):
         loan_draft.name = borrower["name"]
         loan_draft.borrower_db_id = borrower["db_id"]
 
-    return loan_draft
-
 def change_amount(loan_draft):
-    name = loan_draft.name
-    
-    loan_draft.amount = retry_until_valid(get_valid_loan_amount, name)
-
-    return loan_draft
+    loan_draft.amount = retry_until_valid(get_valid_loan_amount, loan_draft.name)
 
 def review_loan_draft(conn, loan_draft, borrower_type):
     while True:
@@ -507,13 +503,16 @@ def review_loan_draft(conn, loan_draft, borrower_type):
         if loan_confirmation == 1:
             return loan_draft
 
-        if loan_confirmation == 2:
-            loan_draft = change_borrower(conn, loan_draft, borrower_type)
+        elif loan_confirmation == 2:
+            change_borrower(conn, loan_draft, borrower_type)
+            print("Borrower name updated successfully!")
 
-        if loan_confirmation == 3:
-            loan_draft = change_amount(loan_draft)
+        elif loan_confirmation == 3:
+            change_amount(loan_draft)
+            print("Loan amount updated successfully!")
 
-        if loan_confirmation == 4:
+        elif loan_confirmation == 4:
+            print("Loan creation cancelled.")
             return None
 
 def get_or_create_borrower_db_id(conn, confirmed_loan):
