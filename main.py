@@ -521,6 +521,14 @@ def get_or_create_borrower_db_id(conn, confirmed_loan):
 
     return confirmed_loan.borrower_db_id
 
+def confirmed_loan_summary(loan_id, confirmed_loan):
+    print_separator(30)
+    print("\tLOAN SUMMARY")
+    print_separator(30)
+    print(f"\nLOAN ID:\t{loan_id} \nBORROWER TYPE:\t{confirmed_loan.borrower_type} \nBORROWER:\t{confirmed_loan.name} \nAMOUNT:\t\tR{confirmed_loan.amount:.2f} \nDATE ISSUED:\t{confirmed_loan.date_issued:%d %b %Y}\n")
+    print_separator(30)
+    print("\nLoan created successfully!\n")
+
 def add_loan(conn):
     while True:
         try:
@@ -528,12 +536,12 @@ def add_loan(conn):
 
             if borrower_config == 3:
                 break
-            
-            if borrower_config not in borrower_configs:
-                continue
 
             if borrower_config == 2:
                 loan_draft = external_borrower_path(conn, borrower_config)
+
+                if loan_draft is None:
+                    return
 
             else:
                 loan_draft = existing_borrower_path(conn, borrower_config)
@@ -543,11 +551,19 @@ def add_loan(conn):
             if confirmed_loan is None:
                 continue
 
-            borrower_db_id = get_or_create_borrower_db_id(conn, confirmed_loan)
-            amount = confirmed_loan.amount
-            borrower_type = confirmed_loan.borrower_type
+            try:
+                borrower_db_id = get_or_create_borrower_db_id(conn, confirmed_loan)
+                borrower_type = confirmed_loan.borrower_type
+                amount = confirmed_loan.amount
+                date_issued = confirmed_loan.date_issued
 
-            create_loan(conn, borrower_db_id, borrower_type, amount)
+                loan_id = create_loan(conn, borrower_db_id, borrower_type, amount, date_issued)
+                conn.commit()
+                confirmed_loan_summary(loan_id, confirmed_loan)
+
+            except sqlite3.Error as e:
+                conn.rollback()
+                print(e)
 
         except ValueError as e:
             print(e)
