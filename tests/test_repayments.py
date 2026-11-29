@@ -1,3 +1,4 @@
+import pytest
 from unittest.mock import patch
 import unittest
 from shared_pockets.repayments import (
@@ -336,3 +337,45 @@ def test_add_repayment_current_behaviour(db, monkeypatch):
         """, (loan_db_id,)).fetchone()
 
     assert results["outstanding"] == 1940.0
+
+@pytest.fixture
+def loans():
+    return [
+        {"loan_id": "L001", "outstanding": 300.0},
+        {"loan_id": "L002", "outstanding": 500.0},
+    ]
+
+def test_allocate_repayment_across_multiple_loans(loans):
+    result = allocate_repayment(400, loans)
+
+    assert result == [
+        ("L001", 300.0),
+        ("L002", 100.0),
+    ]
+
+def test_allocate_repayment_partial_first_loan(loans):
+    result = allocate_repayment(200, loans)
+
+    assert result == [
+        ("L001", 200.0),
+    ]
+
+def test_allocate_repayment_exact_first_loan(loans):
+    result = allocate_repayment(300, loans)
+
+    assert result == [
+        ("L001", 300.0),
+    ]
+
+def test_allocate_repayment_exceeding_total_outstanding(loans):
+    result = allocate_repayment(1000, loans)
+
+    assert result == [
+        ("L001", 300.0),
+        ("L002", 500.0),
+    ]
+
+def test_allocate_repayment_with_no_loans():
+    result = allocate_repayment(400, [])
+
+    assert result == []
