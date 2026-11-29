@@ -297,7 +297,7 @@ class LoanDraft:
 
 BORROWER_MENU_OPTIONS = [1, 2, 3]
 EXTERNAL_MENU_OPTIONS = [1, 2, 3]
-LOAN_CONFIRMATION_OPTIONS = [1, 2, 3, 4]
+LOAN_REVIEW_OPTIONS = [1, 2, 3, 4]
 
 def format_menu_options(valid_options): 
     if len(valid_options) == 1:
@@ -499,7 +499,7 @@ def change_amount(loan_draft):
 
 def review_loan_draft(conn, loan_draft, borrower_choice):
     while True:
-        review_choice = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(loan_draft), LOAN_CONFIRMATION_OPTIONS)
+        review_choice = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(loan_draft), LOAN_REVIEW_OPTIONS)
 
         if review_choice == 1:
             return loan_draft
