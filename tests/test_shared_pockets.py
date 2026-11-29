@@ -1,8 +1,25 @@
-from main import allocate_repayment, ask_repayment_amount, create_tables, create_repayment, add_contribution, fetch_member_db_id, validate_contribution_amount, ask_member_db_id, insert_contribution, add_repayment, fetch_borrowers_with_outstanding_loans, fetch_outstanding_loans
 from unittest.mock import patch, call, Mock
 import unittest, sqlite3
 import pytest
 
+from shared_pockets.db import create_tables
+from shared_pockets.members import (
+    fetch_member_db_id,
+)
+from shared_pockets.contributions import (
+    add_contribution,
+    validate_contribution_amount,
+    insert_contribution,
+    ask_member_db_id
+)
+from shared_pockets.repayments import (
+    allocate_repayment,
+    ask_repayment_amount,
+    create_repayment,
+    fetch_borrowers_with_outstanding_loans,
+    fetch_outstanding_loans,
+    add_repayment,
+)
 
 class TestAllocateRepayment(unittest.TestCase):
 

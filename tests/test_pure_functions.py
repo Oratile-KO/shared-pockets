@@ -1,13 +1,11 @@
 import pytest
 
-from main import (
-    allocate_repayment,
-    validate_loan_amount,
-    format_menu_options,
+from shared_pockets.repayments import allocate_repayment
+from shared_pockets.loans import validate_loan_amount
+from shared_pockets.ui import (
     validate_menu_selection,
+    format_menu_options,
 )
-
-
 # --------------------------------------------------
 # ALLOCATE REPAYMENT
 # --------------------------------------------------

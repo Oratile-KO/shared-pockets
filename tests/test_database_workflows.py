@@ -1,16 +1,13 @@
 
 import sqlite3
-
 import pytest
-
-from main import (
+from shared_pockets.db import create_tables
+from shared_pockets.loans import (
     add_loan,
     create_loan,
-    create_tables,
-    fetch_outstanding_loans,
     close_fully_repaid_loans,
 )
-
+from shared_pockets.repayments import fetch_outstanding_loans
 
 @pytest.fixture
 def db():
@@ -165,7 +162,7 @@ def test_new_external_borrower_is_rolled_back_if_loan_creation_fails(
     def fail_create_loan(*args, **kwargs):
         raise sqlite3.IntegrityError("Deliberate test failure")
 
-    monkeypatch.setattr("main.create_loan", fail_create_loan)
+    monkeypatch.setattr("shared_pockets.loans.create_loan", fail_create_loan)
 
     add_loan(db)
 
