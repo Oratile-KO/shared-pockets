@@ -337,7 +337,7 @@ def validate_menu_selection(get_menu_input, valid_options):
     return selected_choice
 
 def get_existing_borrowers(conn, borrower_config):
-    query = f"""SELECT {borrower_config['column_name']}_id as "{borrower_config['column_name']}_id", name as "name" 
+    query = f"""SELECT {borrower_config['singular_name']}_id as "{borrower_config['singular_name']}_id", name as "name" 
                 FROM {borrower_config['table_name']}"""
     
     existing_borrowers = conn.execute(query).fetchall()
@@ -355,28 +355,28 @@ def validate_existing_borrowers(conn, borrower_config):
 def display_borrowers(conn, borrower_config):
     borrowers = validate_existing_borrowers(conn, borrower_config)
     
-    print(f"{borrower_config['column_name'].capitalize() + ' ID':<13}{'Name':<15}")
+    print(f"{borrower_config['singular_name'].capitalize() + ' ID':<13}{'Name':<15}")
     print_separator(25)
 
     for row in borrowers:
-        borrower_id = row[f"{borrower_config['column_name']}_id"]
+        borrower_id = row[f"{borrower_config['singular_name']}_id"]
         name = row["name"]
         print(f"{borrower_id:<13}{name:<15}")
     
 def get_borrower_id(borrower_config): 
-    return input(f"Enter {borrower_config['column_name'].capitalize()} ID of {borrower_config['column_name']} taking a loan: ").strip().capitalize()
+    return input(f"Enter {borrower_config['singular_name'].capitalize()} ID of {borrower_config['singular_name']} taking a loan: ").strip().capitalize()
 
 def validate_borrower_record(conn, borrower_id, borrower_config):
     query = f"""
-                SELECT id as "db_id", {borrower_config['column_name']}_id as "{borrower_config['column_name']}_id", name as "name"
+                SELECT id as "db_id", {borrower_config['singular_name']}_id as "{borrower_config['singular_name']}_id", name as "name"
                 FROM {borrower_config['table_name']}
-                WHERE {borrower_config['column_name']}_id = ?
+                WHERE {borrower_config['singular_name']}_id = ?
             """
 
     borrower_record = conn.execute(query, (borrower_id,)).fetchone()
 
     if borrower_record is None:
-        raise ValueError(f"{borrower_config['column_name'].capitalize()} ID '{borrower_id}' does not exist, please try again!")
+        raise ValueError(f"{borrower_config['singular_name'].capitalize()} ID '{borrower_id}' does not exist, please try again!")
 
     return borrower_record    
 
@@ -769,7 +769,7 @@ def get_borrower_configs():
     for borrower_config in borrower_configs.values():
         table_name = borrower_config["table_name"]
 
-        borrower_config["column_name"] = table_name[:-1]
+        borrower_config["singular_name"] = table_name[:-1]
         borrower_config["display_label"] = table_name.upper()
 
     return borrower_configs
@@ -800,22 +800,22 @@ def validate_repayment_choice():
     return repayment_choice
 
 def prompt_borrower_id(borrower_config):
-    person_id = input(f"Enter {borrower_config['column_name'].capitalize()} ID or Enter '0' to go back: ").strip().capitalize()
+    person_id = input(f"Enter {borrower_config['singular_name'].capitalize()} ID or Enter '0' to go back: ").strip().capitalize()
 
     return person_id  
 
 def display_borrowers_with_outstanding_loans(people_with_outstanding_loans, borrower_config):
-    print(f"AVAILABLE {borrower_config['display_label']}: \n{borrower_config['column_name'].capitalize() + ' ID' :<12}{'Name':<17}")
+    print(f"AVAILABLE {borrower_config['display_label']}: \n{borrower_config['singular_name'].capitalize() + ' ID' :<12}{'Name':<17}")
 
     print_separator(45)
 
     for row in people_with_outstanding_loans:
-        person_id = row[f"{borrower_config['column_name']}_id"]
+        person_id = row[f"{borrower_config['singular_name']}_id"]
         name = row["name"]
         print(f"{person_id:<12}{name:<17}")
 
 def validate_borrowers_with_outstanding_loans(conn, borrower_config):
-    borrowers_with_outstanding_loans = get_borrowers_with_outstanding_loans(conn, borrower_config['table_name'], borrower_config['column_name'])
+    borrowers_with_outstanding_loans = get_borrowers_with_outstanding_loans(conn, borrower_config['table_name'], borrower_config['singular_name'])
     
     if not borrowers_with_outstanding_loans:
         raise ValueError(f"There are no {borrower_config['table_name']} with outstanding loans.")
@@ -827,7 +827,7 @@ def validate_borrower_id(borrower_config):
         borrower_id = prompt_borrower_id(borrower_config)  
 
         if not borrower_id:
-            print(f"{borrower_config['column_name'].capitalize()} ID cannot be blank, please try again!")
+            print(f"{borrower_config['singular_name'].capitalize()} ID cannot be blank, please try again!")
             continue
 
         break
@@ -835,10 +835,10 @@ def validate_borrower_id(borrower_config):
     return borrower_id
 
 def validate_outstanding_loans_for_borrower(conn, borrower_config, borrower_id):
-    borrower_outstanding_loans = get_outstanding_loans_for_borrower(conn, borrower_config['table_name'], borrower_config['column_name'], borrower_id)
+    borrower_outstanding_loans = get_outstanding_loans_for_borrower(conn, borrower_config['table_name'], borrower_config['singular_name'], borrower_id)
 
     if not borrower_outstanding_loans:
-        raise ValueError(f"{borrower_config['column_name'].capitalize()} ID '{borrower_id}' has no outstanding loans, please try again!")
+        raise ValueError(f"{borrower_config['singular_name'].capitalize()} ID '{borrower_id}' has no outstanding loans, please try again!")
     
     return borrower_outstanding_loans
     
