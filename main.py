@@ -214,13 +214,13 @@ def view_contributions(conn):
             INNER JOIN contributions
                 ON members.id = contributions.member_id;
                     """)
-    print(f"{'Member ID':<12}{'Name':<15}{'Amount':<13}{'Date':<12}")
+    print(f"{'Member ID':<12}{'Name':<15}{'Amount':<13}{'Date Paid':<12}")
     for row in cursor:
         member_id = row[0]
         name = row[1]
         amount = row[2]
-        date = row[3]
-        print(f"{member_id:<12}{name:<15}R{amount:<12,.2f}{date:<12}")
+        date_paid = row[3]
+        print(f"{member_id:<12}{name:<15}R{amount:<12,.2f}{date_paid:<12}")
 
 def calc_member_total(conn):
     member_id = input("Enter Member ID: ").strip().capitalize()
@@ -590,9 +590,9 @@ def view_loans(conn):
        name = row["Borrower"]
        borrower_type = row["Type"]
        amount = row["Amount"]
-       date = row["Date"]
+       date_issued = row["Date"]
        status = row["Status"]
-       print(f"{loan_id:<9}{name:<15}{borrower_type:<12}R{amount:<15,.2f}{date:<15}{status:<6}")
+       print(f"{loan_id:<9}{name:<15}{borrower_type:<12}R{amount:<15,.2f}{date_issued:<15}{status:<6}")
 
 def update_loan_status(conn):
     conn.execute("""
@@ -892,8 +892,8 @@ def view_repayments(conn):
     for payment in repayments:
         repayment_id = payment["repayment_id"]
         amount = payment["amount"]
-        date = payment["date"]
-        print(f"{repayment_id:<15}{date:<17}R{amount:<17,.2f}")
+        date_paid = payment["date"]
+        print(f"{repayment_id:<15}{date_paid:<17}R{amount:<17,.2f}")
 
     while True:
         try:
@@ -1034,10 +1034,7 @@ if __name__ == "__main__":
                         calc_group_total(conn)
 
                     elif menu_choice == 7:
-                        #if has_members(conn):
-                            add_loan(conn)
-                        #else:
-                        #  print("No contributions have been made yet!")
+                        add_loan(conn)
                     
                     elif menu_choice == 8:
                         view_loans(conn)
