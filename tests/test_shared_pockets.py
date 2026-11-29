@@ -1,4 +1,4 @@
-from main import allocate_repayment, validate_repayment, create_tables, create_repayment, add_contribution, get_member_db_id, validate_contribution_amount, prompt_member_id, insert_contribution, add_repayment, get_borrowers_with_outstanding_loans, get_outstanding_loans_for_borrower
+from main import allocate_repayment, ask_repayment_amount, create_tables, create_repayment, add_contribution, fetch_member_db_id, validate_contribution_amount, ask_member_db_id, insert_contribution, add_repayment, fetch_borrowers_with_outstanding_loans, fetch_outstanding_loans
 from unittest.mock import patch, call, Mock
 import unittest, sqlite3
 import pytest
@@ -123,40 +123,40 @@ class TestValidateRepayment(unittest.TestCase):
 
     def test_valid_payment_amount(self):
         with patch('builtins.input', return_value="200"):
-            repayment_amount = validate_repayment("John", 500)
+            repayment_amount = ask_repayment_amount("John", 500)
 
         self.assertEqual(repayment_amount, 200.0)
 
     def test_non_numeric_input_then_valid_repayment(self):
         with patch('builtins.input', side_effect=["hello", "200"]) as mock_input:
-            repayment_amount = validate_repayment("John", 500)
+            repayment_amount = ask_repayment_amount("John", 500)
 
         self.assertEqual(repayment_amount, 200.0)
         self.assertEqual(mock_input.call_count, 2)
 
     def test_repayment_below_minimum_then_valid_repayment(self):
         with patch('builtins.input', side_effect=["0.0", "200"]) as mock_input:
-            repayment_amount = validate_repayment("John", 500)
+            repayment_amount = ask_repayment_amount("John", 500)
 
         self.assertEqual(repayment_amount, 200.0)
         self.assertEqual(mock_input.call_count, 2)
 
     def test_repayment_above_outstanding_balance_then_valid_repayment(self):
         with patch('builtins.input', side_effect=["600", "400"]) as mock_input:
-            repayment_amount = validate_repayment("John", 500)
+            repayment_amount = ask_repayment_amount("John", 500)
 
         self.assertEqual(repayment_amount, 400.0)
         self.assertEqual(mock_input.call_count, 2)
 
     def test_repayment_equal_to_outstanding_balance(self):
         with patch('builtins.input',  return_value = "500"):
-            repayment_amount = validate_repayment("John", 500)
+            repayment_amount = ask_repayment_amount("John", 500)
 
         self.assertEqual(repayment_amount, 500.0)
 
     def test_repayment_equal_to_minimum_amount(self):
         with patch('builtins.input',  return_value="1"):
-            repayment_amount = validate_repayment("John", 500)
+            repayment_amount = ask_repayment_amount("John", 500)
 
         self.assertEqual(repayment_amount, 1.0)
 
@@ -573,7 +573,7 @@ class TestTableCreation(unittest.TestCase):
 
         member_id = 'M001'
 
-        returned_member_db_id = get_member_db_id(self.conn, member_id)
+        returned_member_db_id = fetch_member_db_id(self.conn, member_id)
 
         self.assertEqual(returned_member_db_id, expected_member_db_id)
 
@@ -591,7 +591,7 @@ class TestTableCreation(unittest.TestCase):
         
         expected_member_db_id = None
 
-        returned_member_db_id = get_member_db_id(self.conn, member_id)
+        returned_member_db_id = fetch_member_db_id(self.conn, member_id)
 
         self.assertEqual(returned_member_db_id, expected_member_db_id)
 
@@ -629,7 +629,7 @@ class TestTableCreation(unittest.TestCase):
         self.conn.commit()
 
         with patch('builtins.input', return_value="M001"):
-            member_db_id = prompt_member_id(self.conn)
+            member_db_id = ask_member_db_id(self.conn)
 
         self.assertEqual(member_db_id, expected_member_db_id) 
 
@@ -648,7 +648,7 @@ class TestTableCreation(unittest.TestCase):
 
         with patch('builtins.input', side_effect=[' ', 'M001']) as mock_input:
             with patch('builtins.print') as mock_print:
-                member_db_id = prompt_member_id(self.conn)
+                member_db_id = ask_member_db_id(self.conn)
 
         self.assertEqual(member_db_id, expected_member_db_id) 
         self.assertEqual(mock_input.call_count, 2)
@@ -668,7 +668,7 @@ class TestTableCreation(unittest.TestCase):
 
         with patch('builtins.input', side_effect=['M999', 'M001']) as mock_input:
             with patch('builtins.print') as mock_print:
-                member_db_id = prompt_member_id(self.conn)
+                member_db_id = ask_member_db_id(self.conn)
 
         self.assertEqual(member_db_id, expected_member_db_id) 
         self.assertEqual(mock_input.call_count, 2)
@@ -860,7 +860,7 @@ class TestTableCreation(unittest.TestCase):
         
         self.conn.commit()
         
-        result = get_borrowers_with_outstanding_loans(self.conn, 'members', 'member')
+        result = fetch_borrowers_with_outstanding_loans(self.conn, 'members', 'member')
 
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["db_id"], member_db_id)
@@ -884,7 +884,7 @@ class TestTableCreation(unittest.TestCase):
         
         self.conn.commit()
         
-        result = get_borrowers_with_outstanding_loans(self.conn, 'borrowers', 'borrower')
+        result = fetch_borrowers_with_outstanding_loans(self.conn, 'borrowers', 'borrower')
 
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]["db_id"], borrower_db_id)
@@ -922,7 +922,7 @@ class TestTableCreation(unittest.TestCase):
 
         self.conn.commit()
 
-        result = get_borrowers_with_outstanding_loans(self.conn, 'borrowers', 'borrower')
+        result = fetch_borrowers_with_outstanding_loans(self.conn, 'borrowers', 'borrower')
 
         self.assertEqual(len(result), 0)
 
@@ -976,7 +976,7 @@ class TestTableCreation(unittest.TestCase):
         
         self.conn.commit()
 
-        result = get_borrowers_with_outstanding_loans(self.conn, 'borrowers', 'borrower')
+        result = fetch_borrowers_with_outstanding_loans(self.conn, 'borrowers', 'borrower')
 
         self.assertEqual(len(result), 1)
         self.assertEqual(result[0]['borrower_id'], 'B001')
@@ -1031,7 +1031,7 @@ def test_partially_repaid_loan(conn):
 
     conn.commit()
 
-    results = get_outstanding_loans_for_borrower(conn, 'borrowers', 'borrower', 'B001')
+    results = fetch_outstanding_loans(conn, 'borrowers', 'borrower', 'B001')
 
     assert len(results) == 1
     assert results[0]['db_id'] == borrower_db_id
@@ -1077,7 +1077,7 @@ def test_fully_repaid_loan(conn):
 
     conn.commit()
 
-    results = get_outstanding_loans_for_borrower(conn, 'borrowers', 'borrower', 'B001')
+    results = fetch_outstanding_loans(conn, 'borrowers', 'borrower', 'B001')
 
     assert len(results) == 0
 
@@ -1109,7 +1109,7 @@ def test_outstanding_loans_fifo_order(conn):
 
     conn.commit()
 
-    results = get_outstanding_loans_for_borrower(conn, 'borrowers', 'borrower', 'B001')
+    results = fetch_outstanding_loans(conn, 'borrowers', 'borrower', 'B001')
 
     assert len(results) == 2
     assert [(loan['loan_id'], loan['original']) for loan in results] == [

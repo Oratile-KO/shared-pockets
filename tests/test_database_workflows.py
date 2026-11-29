@@ -7,8 +7,8 @@ from main import (
     add_loan,
     create_loan,
     create_tables,
-    get_outstanding_loans_for_borrower,
-    update_loan_status,
+    fetch_outstanding_loans,
+    close_fully_repaid_loans,
 )
 
 
@@ -56,7 +56,7 @@ def test_get_outstanding_loans_returns_oldest_first(db, member):
 
     db.commit()
 
-    loans = get_outstanding_loans_for_borrower(
+    loans = fetch_outstanding_loans(
         db, "members", "member", "M001"
     )
 
@@ -82,7 +82,7 @@ def test_get_outstanding_loans_uses_loan_id_as_tiebreaker(db, member):
 
     db.commit()
 
-    loans = get_outstanding_loans_for_borrower(
+    loans = fetch_outstanding_loans(
         db, "members", "member", "M001"
     )
 
@@ -129,7 +129,7 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
             (cursor.lastrowid, loan_db_id, repayment_amount),
         )
 
-        update_loan_status(db)
+        close_fully_repaid_loans(db)
 
         status = db.execute(
             "SELECT status FROM loans WHERE id = ?",

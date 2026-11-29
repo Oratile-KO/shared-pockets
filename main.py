@@ -70,8 +70,8 @@ def create_tables(conn):
             );
                 """)
 
-def generate_id(conn, table_name, singular_name, prefix):
-    query = f"""SELECT MAX(CAST(SUBSTR({singular_name}, 2) AS INTEGER)) FROM {table_name}"""
+def generate_id(conn, table_name, column_name, prefix):
+    query = f"""SELECT MAX(CAST(SUBSTR({column_name}, 2) AS INTEGER)) FROM {table_name}"""
 
     cursor = conn.execute(query)
     
@@ -443,7 +443,7 @@ def retry_until_valid(validation_function, *args):
     return result
 
 def draft_loan_for_existing_borrower(conn, borrower_choice):
-    config = borrower_configs[borrower_choice]
+    config = BORROWER_CONFIGS[borrower_choice]
 
     display_borrowers(conn, config)
 
@@ -458,7 +458,7 @@ def draft_loan_for_existing_borrower(conn, borrower_choice):
     return LoanDraft(borrower_type, borrower["name"], amount, borrower_db_id)
 
 def draft_loan_for_external_borrower(conn, borrower_choice):
-    config = borrower_configs[borrower_choice]
+    config = BORROWER_CONFIGS[borrower_choice]
 
     while True:
         try:
@@ -482,7 +482,7 @@ def draft_loan_for_external_borrower(conn, borrower_choice):
            return draft_loan_for_existing_borrower(conn, borrower_choice)
 
 def edit_draft_borrower(conn, loan_draft, borrower_choice):
-    config = borrower_configs[borrower_choice]
+    config = BORROWER_CONFIGS[borrower_choice]
 
     if loan_draft.borrower_type == "external" and loan_draft.borrower_db_id is None:
         loan_draft.name = retry_until_valid(ask_new_borrower_name)
@@ -608,14 +608,14 @@ def close_fully_repaid_loans(conn):
                 ) = 0;
             """)
 
-def display_loans_and_calc_balance(table_name):
+def display_loans_and_calc_balance(loans):
     
     print(f"{'Loan Id':<10}{'Original':<17}{'Repaid':<19}{'Outstanding':<17}{'Date':<17}")
     print_separator(75)
     
     outstanding_balance = 0
 
-    for loan in table_name:
+    for loan in loans:
         loan_id = loan["loan_id"]
         original_loan_amount = loan["original"]
         repaid_amount = loan["repaid"]
@@ -754,7 +754,7 @@ def fetch_outstanding_loans(conn, table_name, singular_name, borrower_id):
     return borrower_outstanding_loans
 
 def build_borrower_configs():
-    BORROWER_CONFIGS = {
+    borrower_configs = {
         1:{
             "table_name" : "members",
             "borrower_type" : "member"
@@ -766,15 +766,15 @@ def build_borrower_configs():
         }
     }
 
-    for borrower_config in BORROWER_CONFIGS.values():
+    for borrower_config in borrower_configs.values():
         table_name = borrower_config["table_name"]
 
         borrower_config["singular_name"] = table_name[:-1]
         borrower_config["display_label"] = table_name.upper()
 
-    return BORROWER_CONFIGS
+    return borrower_configs
 
-borrower_configs = build_borrower_configs()
+BORROWER_CONFIGS = build_borrower_configs()
 
 def prompt_repayment_choice():
     repayment_choice = int(input("Select borrower type: \n1. Member Repayment \n2. External Borrower Repayment \n3. Close\n").strip())
@@ -877,7 +877,7 @@ def add_repayment(conn):
             break
 
         try:
-            record_repayment(conn, borrower_configs[repayment_choice])
+            record_repayment(conn, BORROWER_CONFIGS[repayment_choice])
 
         except sqlite3.Error as e:
             print(f"Database error: {e}")
