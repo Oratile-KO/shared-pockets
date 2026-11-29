@@ -753,8 +753,8 @@ def get_outstanding_loans_for_borrower(conn, table_name, singular_name, borrower
 
     return borrower_outstanding_loans
 
-def get_borrower_configs():
-    borrower_configs = {
+def build_borrower_configs():
+    BORROWER_CONFIGS = {
         1:{
             "table_name" : "members",
             "borrower_type" : "member"
@@ -766,15 +766,15 @@ def get_borrower_configs():
         }
     }
 
-    for borrower_config in borrower_configs.values():
+    for borrower_config in BORROWER_CONFIGS.values():
         table_name = borrower_config["table_name"]
 
         borrower_config["singular_name"] = table_name[:-1]
         borrower_config["display_label"] = table_name.upper()
 
-    return borrower_configs
+    return BORROWER_CONFIGS
 
-borrower_configs = get_borrower_configs()
+borrower_configs = build_borrower_configs()
 
 def prompt_repayment_choice():
     repayment_choice = int(input("Select borrower type: \n1. Member Repayment \n2. External Borrower Repayment \n3. Close\n").strip())
