@@ -125,7 +125,7 @@ def view_members(conn):
         name = row["name"]
         print(f"{member_id:<13}{name:<15}")
 
-def get_member_db_id(conn, member_id):
+def fetch_member_db_id(conn, member_id):
 
     member_db_id =  conn.execute(
             "SELECT id FROM members WHERE member_id = ?",
@@ -137,7 +137,7 @@ def get_member_db_id(conn, member_id):
     
     return member_db_id[0]
 
-def prompt_member_id(conn):
+def ask_member_db_id(conn):
     while True:
         member_id = input("Enter Member ID of the member contributing: ").strip().capitalize()
 
@@ -145,7 +145,7 @@ def prompt_member_id(conn):
             print("Member ID cannot be empty! Please try again.")
             continue
 
-        result = get_member_db_id(conn, member_id)
+        result = fetch_member_db_id(conn, member_id)
     
         if result is None:
             print("Member ID not found! Please try again.")
@@ -181,7 +181,7 @@ def validate_contribution_amount(amount):
     
     return contribution_amount
 
-def prompt_contribution_amount():
+def ask_contribution_amount():
     while True:
         amount = input("Enter amount member is contributing: ").strip()
 
@@ -197,9 +197,9 @@ def prompt_contribution_amount():
 
 def add_contribution(conn):
     
-    member_db_id = prompt_member_id(conn)
+    member_db_id = ask_member_db_id(conn)
     
-    contribution_amount = prompt_contribution_amount()
+    contribution_amount = ask_contribution_amount()
 
     contribution_date = datetime.now().strftime("%Y-%m-%d")
 
@@ -222,7 +222,7 @@ def view_contributions(conn):
         date_paid = row[3]
         print(f"{member_id:<12}{name:<15}R{amount:<12,.2f}{date_paid:<12}")
 
-def calc_member_total(conn):
+def display_member_total(conn):
     member_id = input("Enter Member ID: ").strip().capitalize()
     if not member_id:
         print("Member ID cannot be empty! Please try again.")
@@ -245,7 +245,7 @@ def calc_member_total(conn):
     else:
         print(f"The total for {result[1]} is R{result[2]:,.2f}")
 
-def calc_group_total(conn):
+def display_group_total(conn):
     cursor = conn.execute("SELECT SUM(amount) FROM contributions")
     result = cursor.fetchone()
     if result[0] is None:
@@ -320,9 +320,9 @@ def prompt_review_choice(loan):
     return input(f"\nYou are about to issue a loan: \n1. Confirm loan \n2. Change borrower \n3. Change amount \n4. Cancel \n")
 
 def build_invalid_input_message(valid_options):
-    formatted_message = format_menu_options(valid_options)
+    formatted_options = format_menu_options(valid_options)
 
-    return f"Invalid input, please enter {formatted_message}!"
+    return f"Invalid input, please enter {formatted_options}!"
 
 def validate_menu_selection(get_menu_input, valid_options):
     try:
@@ -940,7 +940,7 @@ def view_repayments(conn):
             continue
         break
 
-def settlements(conn):
+def display_settlements(conn):
     cursor = conn.execute("""
                 SELECT 
                     members.member_id as "member_id", 
@@ -1026,12 +1026,12 @@ if __name__ == "__main__":
                             print("Available members:")
                             print_separator(35)
                             view_members(conn)
-                            calc_member_total(conn)
+                            display_member_total(conn)
                         else:
                             print("No member has been added yet.")
 
                     elif menu_choice == 6:
-                        calc_group_total(conn)
+                        display_group_total(conn)
 
                     elif menu_choice == 7:
                         add_loan(conn)
@@ -1046,7 +1046,7 @@ if __name__ == "__main__":
                         view_repayments(conn)
 
                     elif  menu_choice == 11:
-                        settlements(conn)
+                        display_settlements(conn)
 
                     elif menu_choice == 12:
                         print("Goodbye!")
