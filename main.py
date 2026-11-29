@@ -965,11 +965,11 @@ def settlements(conn):
                 FROM members
         """)
     
-    settlements = cursor.fetchall()
+    rows = cursor.fetchall()
 
     print(f"{'Member ID':<15}{'Name':<17}{'Contributions':<15}{'Loans':<17}{'Repayments':<16}{'Outstanding Loan':<19}{'Settlement':<16}{'Remaining Debt':<}")
     print_separator(130)
-    for settlement in settlements:
+    for settlement in rows:
         member_id = settlement["member_id"]
         member_name = settlement["name"]
         total_contributed = settlement["total_contributions"]
