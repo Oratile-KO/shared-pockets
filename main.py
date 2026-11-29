@@ -305,18 +305,18 @@ def format_menu_options(valid_options):
 
     return f"{', '.join(map(str, valid_options[:-1]))} or {valid_options[-1]}"
 
-def get_borrower_menu_input():  
+def prompt_borrower_choice():  
     return input("Please select borrower type: \n1. Member \n2. External Borrower \n3. Close\n").strip()
 
-def loan_draft_summary(loan): 
+def display_loan_draft_summary(loan): 
     print_separator(30)
     print("\tLOAN SUMMARY")
     print_separator(30)
     print(f"\nBORROWER TYPE:\t{loan.borrower_type} \nBORROWER:\t{loan.name} \nAMOUNT:\t\tR{loan.amount:.2f} \nDATE ISSUED:\t{loan.date_issued:%d %b %Y}\n")
     print_separator(30)
 
-def get_loan_confirmation_input(loan):
-    loan_draft_summary(loan)
+def prompt_review_choice(loan):
+    display_loan_draft_summary(loan)
     return input(f"\nYou are about to issue a loan: \n1. Confirm loan \n2. Change borrower \n3. Change amount \n4. Cancel \n")
 
 def build_invalid_input_message(valid_options):
@@ -336,7 +336,7 @@ def validate_menu_selection(get_menu_input, valid_options):
     
     return selected_choice
 
-def get_existing_borrowers(conn, borrower_config):
+def fetch_borrowers(conn, borrower_config):
     query = f"""SELECT {borrower_config['singular_name']}_id as "{borrower_config['singular_name']}_id", name as "name" 
                 FROM {borrower_config['table_name']}"""
     
@@ -344,8 +344,8 @@ def get_existing_borrowers(conn, borrower_config):
 
     return existing_borrowers
 
-def validate_existing_borrowers(conn, borrower_config):
-    borrowers = get_existing_borrowers(conn, borrower_config)
+def require_borrowers(conn, borrower_config):
+    borrowers = fetch_borrowers(conn, borrower_config)
 
     if not borrowers:
         raise ValueError(f"No {borrower_config['table_name']} have been added yet.")
@@ -353,7 +353,7 @@ def validate_existing_borrowers(conn, borrower_config):
     return borrowers
 
 def display_borrowers(conn, borrower_config):
-    borrowers = validate_existing_borrowers(conn, borrower_config)
+    borrowers = require_borrowers(conn, borrower_config)
     
     print(f"{borrower_config['singular_name'].capitalize() + ' ID':<13}{'Name':<15}")
     print_separator(25)
@@ -363,10 +363,10 @@ def display_borrowers(conn, borrower_config):
         name = row["name"]
         print(f"{borrower_id:<13}{name:<15}")
     
-def get_borrower_id(borrower_config): 
+def prompt_borrower_id(borrower_config): 
     return input(f"Enter {borrower_config['singular_name'].capitalize()} ID of {borrower_config['singular_name']} taking a loan: ").strip().capitalize()
 
-def validate_borrower_record(conn, borrower_id, borrower_config):
+def require_borrower_record(conn, borrower_id, borrower_config):
     query = f"""
                 SELECT id as "db_id", {borrower_config['singular_name']}_id as "{borrower_config['singular_name']}_id", name as "name"
                 FROM {borrower_config['table_name']}
@@ -380,14 +380,14 @@ def validate_borrower_record(conn, borrower_id, borrower_config):
 
     return borrower_record    
 
-def get_valid_borrower_record(conn, borrower_config):
-    borrower_id = get_borrower_id(borrower_config)
+def ask_borrower_record(conn, borrower_config):
+    borrower_id = prompt_borrower_id(borrower_config)
 
-    borrower_record = validate_borrower_record(conn, borrower_id, borrower_config)
+    borrower_record = require_borrower_record(conn, borrower_id, borrower_config)
 
     return borrower_record
 
-def get_loan_amount(name):
+def prompt_loan_amount(name):
     return input(f"Enter the amount {name} would like to borrow: ").strip()
 
 def validate_loan_amount(amount):
@@ -402,26 +402,26 @@ def validate_loan_amount(amount):
 
     return loan_amount
 
-def get_valid_loan_amount(name):
-    amount = get_loan_amount(name)
+def ask_loan_amount(name):
+    amount = prompt_loan_amount(name)
     
     return validate_loan_amount(amount)
 
-def get_external_borrower_config():
+def prompt_external_choice():
     return input("Is the external borrower new or existing? \n1. New Borrower \n2. Existing Borrower \n3. Close \n").strip()
 
-def get_new_external_borrower_name():
+def prompt_new_borrower_name():
     return input("Enter borrower name: ").strip().capitalize()
 
-def validate_new_external_borrower_name():
-    name = get_new_external_borrower_name()
+def ask_new_borrower_name():
+    name = prompt_new_borrower_name()
 
     if not name:
         raise ValueError("External borrower name cannot be empty, please try again!")
 
     return name
 
-def insert_new_borrower_into_borrowers_table_and_return_db_id(conn, name):
+def insert_borrower(conn, name):
     borrower_id = generate_id(conn, "borrowers", "borrower_id", "B")
 
     cursor = conn.execute("""
@@ -442,27 +442,27 @@ def retry_until_valid(validation_function, *args):
 
     return result
 
-def existing_borrower_path(conn, borrower_choice):
+def draft_loan_for_existing_borrower(conn, borrower_choice):
     config = borrower_configs[borrower_choice]
 
     display_borrowers(conn, config)
 
-    borrower = retry_until_valid(get_valid_borrower_record, conn, config)
+    borrower = retry_until_valid(ask_borrower_record, conn, config)
     
     borrower_db_id = borrower["db_id"]
 
     borrower_type = config["borrower_type"]
 
-    amount = retry_until_valid(get_valid_loan_amount, borrower["name"])
+    amount = retry_until_valid(ask_loan_amount, borrower["name"])
 
     return LoanDraft(borrower_type, borrower["name"], amount, borrower_db_id)
 
-def external_borrower_path(conn, borrower_choice):
+def draft_loan_for_external_borrower(conn, borrower_choice):
     config = borrower_configs[borrower_choice]
 
     while True:
         try:
-            external_choice = validate_menu_selection(get_external_borrower_config, EXTERNAL_MENU_OPTIONS)
+            external_choice = validate_menu_selection(prompt_external_choice, EXTERNAL_MENU_OPTIONS)
 
         except ValueError as e:
             print(e)
@@ -472,44 +472,44 @@ def external_borrower_path(conn, borrower_choice):
             return None
 
         elif external_choice == 1:
-            first_time_external_borrower_name = retry_until_valid(validate_new_external_borrower_name)
+            first_time_external_borrower_name = retry_until_valid(ask_new_borrower_name)
 
-            amount = retry_until_valid(get_valid_loan_amount, first_time_external_borrower_name)
+            amount = retry_until_valid(ask_loan_amount, first_time_external_borrower_name)
 
             return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount)
 
         else:
-           return existing_borrower_path(conn, borrower_choice)
+           return draft_loan_for_existing_borrower(conn, borrower_choice)
 
-def change_borrower(conn, loan_draft, borrower_choice):
+def edit_draft_borrower(conn, loan_draft, borrower_choice):
     config = borrower_configs[borrower_choice]
 
     if loan_draft.borrower_type == "external" and loan_draft.borrower_db_id is None:
-        loan_draft.name = retry_until_valid(validate_new_external_borrower_name)
+        loan_draft.name = retry_until_valid(ask_new_borrower_name)
 
     else:
         display_borrowers(conn, config)
-        borrower = retry_until_valid(get_valid_borrower_record, conn, config)
+        borrower = retry_until_valid(ask_borrower_record, conn, config)
 
         loan_draft.name = borrower["name"]
         loan_draft.borrower_db_id = borrower["db_id"]
 
-def change_amount(loan_draft):
-    loan_draft.amount = retry_until_valid(get_valid_loan_amount, loan_draft.name)
+def edit_draft_amount(loan_draft):
+    loan_draft.amount = retry_until_valid(ask_loan_amount, loan_draft.name)
 
 def review_loan_draft(conn, loan_draft, borrower_choice):
     while True:
-        review_choice = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(loan_draft), LOAN_REVIEW_OPTIONS)
+        review_choice = retry_until_valid(validate_menu_selection, lambda: prompt_review_choice(loan_draft), LOAN_REVIEW_OPTIONS)
 
         if review_choice == 1:
             return loan_draft
 
         elif review_choice == 2:
-            change_borrower(conn, loan_draft, borrower_choice)
+            edit_draft_borrower(conn, loan_draft, borrower_choice)
             print("Borrower name updated successfully!")
 
         elif review_choice == 3:
-            change_amount(loan_draft)
+            edit_draft_amount(loan_draft)
             print("Loan amount updated successfully!")
 
         elif review_choice == 4:
@@ -518,11 +518,11 @@ def review_loan_draft(conn, loan_draft, borrower_choice):
 
 def get_or_create_borrower_db_id(conn, confirmed_loan):
     if confirmed_loan.borrower_type == "external" and confirmed_loan.borrower_db_id is None:
-        return insert_new_borrower_into_borrowers_table_and_return_db_id(conn, confirmed_loan.name)
+        return insert_borrower(conn, confirmed_loan.name)
 
     return confirmed_loan.borrower_db_id
 
-def confirmed_loan_summary(loan_id, confirmed_loan):
+def display_loan_confirmation(loan_id, confirmed_loan):
     print_separator(30)
     print("\tLOAN SUMMARY")
     print_separator(30)
@@ -533,19 +533,19 @@ def confirmed_loan_summary(loan_id, confirmed_loan):
 def add_loan(conn):
     while True:
         try:
-            borrower_choice = validate_menu_selection(get_borrower_menu_input, BORROWER_MENU_OPTIONS)
+            borrower_choice = validate_menu_selection(prompt_borrower_choice, BORROWER_MENU_OPTIONS)
 
             if borrower_choice == 3:
                 break
 
             if borrower_choice == 2:
-                loan_draft = external_borrower_path(conn, borrower_choice)
+                loan_draft = draft_loan_for_external_borrower(conn, borrower_choice)
 
                 if loan_draft is None:
                     return
 
             else:
-                loan_draft = existing_borrower_path(conn, borrower_choice)
+                loan_draft = draft_loan_for_existing_borrower(conn, borrower_choice)
 
             confirmed_loan = review_loan_draft(conn, loan_draft, borrower_choice)
 
@@ -560,7 +560,7 @@ def add_loan(conn):
 
                 loan_id = create_loan(conn, borrower_db_id, borrower_type, amount, date_issued)
                 conn.commit()
-                confirmed_loan_summary(loan_id, confirmed_loan)
+                display_loan_confirmation(loan_id, confirmed_loan)
 
             except sqlite3.Error as e:
                 conn.rollback()
@@ -799,7 +799,7 @@ def validate_repayment_choice():
 
     return repayment_choice
 
-def prompt_borrower_id(borrower_config):
+def prompt_repayment_borrower_id(borrower_config):
     borrower_id = input(f"Enter {borrower_config['singular_name'].capitalize()} ID or Enter '0' to go back: ").strip().capitalize()
 
     return borrower_id  
@@ -824,7 +824,7 @@ def validate_borrowers_with_outstanding_loans(conn, borrower_config):
 
 def validate_borrower_id(borrower_config):
     while True:
-        borrower_id = prompt_borrower_id(borrower_config)  
+        borrower_id = prompt_repayment_borrower_id(borrower_config)  
 
         if not borrower_id:
             print(f"{borrower_config['singular_name'].capitalize()} ID cannot be blank, please try again!")
