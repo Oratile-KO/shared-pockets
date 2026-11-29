@@ -594,7 +594,7 @@ def view_loans(conn):
        status = row["Status"]
        print(f"{loan_id:<9}{name:<15}{borrower_type:<12}R{amount:<15,.2f}{date_issued:<15}{status:<6}")
 
-def update_loan_status(conn):
+def close_fully_repaid_loans(conn):
     conn.execute("""
                 UPDATE loans
                 SET status = 'closed'
@@ -627,7 +627,7 @@ def display_loans_and_calc_balance(table_name):
 
     return outstanding_balance
 
-def validate_repayment(borrower_name, outstanding_balance):
+def ask_repayment_amount(borrower_name, outstanding_balance):
     while True:
         try:
             repayment_amount = float(input(f"Enter amount {borrower_name} is repaying: ").strip())
@@ -697,7 +697,7 @@ def create_repayment(conn, amount, allocations):
             query = """ INSERT INTO repayment_allocations(repayment_id, loan_id, amount) VALUES(?, ?, ?) """
             conn.execute(query, (repayment_db_id, loan_db_id, allocation_repaid_amount))
         
-        update_loan_status(conn)
+        close_fully_repaid_loans(conn)
         
         conn.commit()
         return repayment_db_id
@@ -711,7 +711,7 @@ def process_repayment(conn, loans):
     
     loan_borrower = loans[0]["name"]
     
-    repayment_amount = validate_repayment(loan_borrower, outstanding_balance)
+    repayment_amount = ask_repayment_amount(loan_borrower, outstanding_balance)
     
     allocations = allocate_repayment(repayment_amount, loans)
     
@@ -719,7 +719,7 @@ def process_repayment(conn, loans):
     
     print("Repayment successfully logged!")
 
-def get_borrowers_with_outstanding_loans(conn, table_name, singular_name):
+def fetch_borrowers_with_outstanding_loans(conn, table_name, singular_name):
 
     query = f"""SELECT {table_name}.id as 'db_id', {table_name}.{singular_name}_id as '{singular_name}_id', {table_name}.name as 'name'
                         FROM {table_name}
@@ -737,7 +737,7 @@ def get_borrowers_with_outstanding_loans(conn, table_name, singular_name):
 
     return outstanding_loans
 
-def get_outstanding_loans_for_borrower(conn, table_name, singular_name, borrower_id):
+def fetch_outstanding_loans(conn, table_name, singular_name, borrower_id):
     query = f"""SELECT loans.loan_id AS 'loan_id', loans.amount AS 'original', COALESCE((SUM(repayment_allocations.amount)), 0) AS 'repaid', loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) AS 'outstanding', loans.date_issued as 'date', {table_name}.id as 'db_id', {table_name}.name as 'name'
                 FROM loans
                 JOIN {table_name}    
@@ -781,7 +781,7 @@ def prompt_repayment_choice():
 
     return repayment_choice
 
-def validate_repayment_choice():
+def ask_repayment_choice():
     while True:
         try:
             repayment_choice = prompt_repayment_choice()
@@ -814,15 +814,15 @@ def display_borrowers_with_outstanding_loans(borrowers_with_outstanding_loans, b
         name = row["name"]
         print(f"{borrower_id:<12}{name:<17}")
 
-def validate_borrowers_with_outstanding_loans(conn, borrower_config):
-    borrowers_with_outstanding_loans = get_borrowers_with_outstanding_loans(conn, borrower_config['table_name'], borrower_config['singular_name'])
+def require_borrowers_with_outstanding_loans(conn, borrower_config):
+    borrowers_with_outstanding_loans = fetch_borrowers_with_outstanding_loans(conn, borrower_config['table_name'], borrower_config['singular_name'])
     
     if not borrowers_with_outstanding_loans:
         raise ValueError(f"There are no {borrower_config['table_name']} with outstanding loans.")
 
     return borrowers_with_outstanding_loans
 
-def validate_borrower_id(borrower_config):
+def ask_repayment_borrower_id(borrower_config):
     while True:
         borrower_id = prompt_repayment_borrower_id(borrower_config)  
 
@@ -834,8 +834,8 @@ def validate_borrower_id(borrower_config):
 
     return borrower_id
 
-def validate_outstanding_loans_for_borrower(conn, borrower_config, borrower_id):
-    borrower_outstanding_loans = get_outstanding_loans_for_borrower(conn, borrower_config['table_name'], borrower_config['singular_name'], borrower_id)
+def require_outstanding_loans(conn, borrower_config, borrower_id):
+    borrower_outstanding_loans = fetch_outstanding_loans(conn, borrower_config['table_name'], borrower_config['singular_name'], borrower_id)
 
     if not borrower_outstanding_loans:
         raise ValueError(f"{borrower_config['singular_name'].capitalize()} ID '{borrower_id}' has no outstanding loans, please try again!")
@@ -845,7 +845,7 @@ def validate_outstanding_loans_for_borrower(conn, borrower_config, borrower_id):
 def record_repayment(conn, borrower_config):
     while True:
         try:
-            borrowers_with_outstanding_loans = validate_borrowers_with_outstanding_loans(conn, borrower_config)
+            borrowers_with_outstanding_loans = require_borrowers_with_outstanding_loans(conn, borrower_config)
             
         except ValueError as e:
             print(e)
@@ -853,13 +853,13 @@ def record_repayment(conn, borrower_config):
         
         display_borrowers_with_outstanding_loans(borrowers_with_outstanding_loans, borrower_config)
 
-        borrower_id = validate_borrower_id(borrower_config)
+        borrower_id = ask_repayment_borrower_id(borrower_config)
 
         if borrower_id == '0':
             break
 
         try:
-            borrower_outstanding_loans = validate_outstanding_loans_for_borrower(conn, borrower_config, borrower_id)
+            borrower_outstanding_loans = require_outstanding_loans(conn, borrower_config, borrower_id)
         
         except ValueError as e:
             print(e)
@@ -871,7 +871,7 @@ def record_repayment(conn, borrower_config):
 def add_repayment(conn):
     while True:
         
-        repayment_choice = validate_repayment_choice()
+        repayment_choice = ask_repayment_choice()
 
         if repayment_choice == 3:
             break
