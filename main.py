@@ -295,8 +295,9 @@ class LoanDraft:
     borrower_db_id: int | None = None
     date_issued: date = field(default_factory=date.today)
 
-menu_options = [1, 2, 3]
-loan_confirmation_options = [1, 2, 3, 4]
+BORROWER_MENU_OPTIONS = [1, 2, 3]
+EXTERNAL_MENU_OPTIONS = [1, 2, 3]
+LOAN_CONFIRMATION_OPTIONS = [1, 2, 3, 4]
 
 def format_menu_options(valid_options): 
     if len(valid_options) == 1:
@@ -325,15 +326,15 @@ def build_invalid_input_message(valid_options):
 
 def validate_menu_selection(get_menu_input, valid_options):
     try:
-        selected_option = int(get_menu_input())
+        selected_choice = int(get_menu_input())
 
     except ValueError:  
         raise ValueError(build_invalid_input_message(valid_options))
 
-    if selected_option not in valid_options:
+    if selected_choice not in valid_options:
         raise ValueError(build_invalid_input_message(valid_options))
     
-    return selected_option
+    return selected_choice
 
 def get_existing_borrowers(conn, borrower_config):
     query = f"""SELECT {borrower_config['column_name']}_id as "{borrower_config['column_name']}_id", name as "name" 
@@ -441,8 +442,8 @@ def retry_until_valid(validation_function, *args):
 
     return result
 
-def existing_borrower_path(conn, borrower_config):
-    config = borrower_configs[borrower_config]
+def existing_borrower_path(conn, borrower_choice):
+    config = borrower_configs[borrower_choice]
 
     display_borrowers(conn, config)
 
@@ -456,21 +457,21 @@ def existing_borrower_path(conn, borrower_config):
 
     return LoanDraft(borrower_type, borrower["name"], amount, borrower_db_id)
 
-def external_borrower_path(conn, borrower_config):
-    config = borrower_configs[borrower_config]
+def external_borrower_path(conn, borrower_choice):
+    config = borrower_configs[borrower_choice]
 
     while True:
         try:
-            external_config_selection = validate_menu_selection(get_external_borrower_config, menu_options)
+            external_choice = validate_menu_selection(get_external_borrower_config, EXTERNAL_MENU_OPTIONS)
 
         except ValueError as e:
             print(e)
             continue
 
-        if external_config_selection == 3:
+        if external_choice == 3:
             return None
 
-        elif external_config_selection == 1:
+        elif external_choice == 1:
             first_time_external_borrower_name = retry_until_valid(validate_new_external_borrower_name)
 
             amount = retry_until_valid(get_valid_loan_amount, first_time_external_borrower_name)
@@ -478,10 +479,10 @@ def external_borrower_path(conn, borrower_config):
             return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount)
 
         else:
-           return existing_borrower_path(conn, borrower_config)
+           return existing_borrower_path(conn, borrower_choice)
 
-def change_borrower(conn, loan_draft, borrower_type):
-    config = borrower_configs[borrower_type]
+def change_borrower(conn, loan_draft, borrower_choice):
+    config = borrower_configs[borrower_choice]
 
     if loan_draft.borrower_type == "external" and loan_draft.borrower_db_id is None:
         loan_draft.name = retry_until_valid(validate_new_external_borrower_name)
@@ -496,22 +497,22 @@ def change_borrower(conn, loan_draft, borrower_type):
 def change_amount(loan_draft):
     loan_draft.amount = retry_until_valid(get_valid_loan_amount, loan_draft.name)
 
-def review_loan_draft(conn, loan_draft, borrower_type):
+def review_loan_draft(conn, loan_draft, borrower_choice):
     while True:
-        loan_confirmation = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(loan_draft), loan_confirmation_options)
+        review_choice = retry_until_valid(validate_menu_selection, lambda: get_loan_confirmation_input(loan_draft), LOAN_CONFIRMATION_OPTIONS)
 
-        if loan_confirmation == 1:
+        if review_choice == 1:
             return loan_draft
 
-        elif loan_confirmation == 2:
-            change_borrower(conn, loan_draft, borrower_type)
+        elif review_choice == 2:
+            change_borrower(conn, loan_draft, borrower_choice)
             print("Borrower name updated successfully!")
 
-        elif loan_confirmation == 3:
+        elif review_choice == 3:
             change_amount(loan_draft)
             print("Loan amount updated successfully!")
 
-        elif loan_confirmation == 4:
+        elif review_choice == 4:
             print("Loan creation cancelled.")
             return None
 
@@ -532,21 +533,21 @@ def confirmed_loan_summary(loan_id, confirmed_loan):
 def add_loan(conn):
     while True:
         try:
-            borrower_config = validate_menu_selection(get_borrower_menu_input, menu_options)
+            borrower_choice = validate_menu_selection(get_borrower_menu_input, BORROWER_MENU_OPTIONS)
 
-            if borrower_config == 3:
+            if borrower_choice == 3:
                 break
 
-            if borrower_config == 2:
-                loan_draft = external_borrower_path(conn, borrower_config)
+            if borrower_choice == 2:
+                loan_draft = external_borrower_path(conn, borrower_choice)
 
                 if loan_draft is None:
                     return
 
             else:
-                loan_draft = existing_borrower_path(conn, borrower_config)
+                loan_draft = existing_borrower_path(conn, borrower_choice)
 
-            confirmed_loan = review_loan_draft(conn, loan_draft, borrower_config)
+            confirmed_loan = review_loan_draft(conn, loan_draft, borrower_choice)
 
             if confirmed_loan is None:
                 continue
@@ -765,27 +766,27 @@ def get_borrower_configs():
         }
     }
 
-    for option in borrower_configs.values():
-        table_name = option["table_name"]
+    for borrower_config in borrower_configs.values():
+        table_name = borrower_config["table_name"]
 
-        option["column_name"] = table_name[:-1]
-        option["display_label"] = table_name.upper()
+        borrower_config["column_name"] = table_name[:-1]
+        borrower_config["display_label"] = table_name.upper()
 
     return borrower_configs
 
 borrower_configs = get_borrower_configs()
 
-def prompt_repayment_type():
-    repayment_type = int(input("Select borrower type: \n1. Member Repayment \n2. External Borrower Repayment \n3. Close\n").strip())
+def prompt_repayment_choice():
+    repayment_choice = int(input("Select borrower type: \n1. Member Repayment \n2. External Borrower Repayment \n3. Close\n").strip())
 
-    return repayment_type
+    return repayment_choice
 
-def validate_repayment_type():
+def validate_repayment_choice():
     while True:
         try:
-            repayment_type = prompt_repayment_type()
+            repayment_choice = prompt_repayment_choice()
 
-            if repayment_type < 1 or repayment_type > 3:
+            if repayment_choice < 1 or repayment_choice > 3:
                 print("Invalid selection. Please choose an option between 1 and 3.")
                 continue
 
@@ -796,7 +797,7 @@ def validate_repayment_type():
             print("Invalid input, please try again!")
             continue
 
-    return repayment_type
+    return repayment_choice
 
 def prompt_borrower_id(borrower_config):
     person_id = input(f"Enter {borrower_config['column_name'].capitalize()} ID or Enter '0' to go back: ").strip().capitalize()
@@ -870,13 +871,13 @@ def record_repayment(conn, borrower_config):
 def add_repayment(conn):
     while True:
         
-        repayment_type = validate_repayment_type()
+        repayment_choice = validate_repayment_choice()
 
-        if repayment_type == 3:
+        if repayment_choice == 3:
             break
 
         try:
-            record_repayment(conn, borrower_configs[repayment_type])
+            record_repayment(conn, borrower_configs[repayment_choice])
 
         except sqlite3.Error as e:
             print(f"Database error: {e}")
@@ -896,9 +897,9 @@ def view_repayments(conn):
 
     while True:
         try:
-            option = int(input("\nWould you like to see allocations for a particular repayment? \n1. Yes \n2. No \n").strip())
+            menu_choice = int(input("\nWould you like to see allocations for a particular repayment? \n1. Yes \n2. No \n").strip())
 
-            if option == 1:
+            if menu_choice == 1:
                 while True:
                     selected_id = input("Enter the Repayment ID: ").strip().capitalize()
 
@@ -930,7 +931,7 @@ def view_repayments(conn):
                             print(f"{loan_id:<10}R{amount:<17,.2f}")
                     break
                 break
-            if option == 2:
+            if menu_choice == 2:
                 break
             else:
                 print("Invalid selection, please try again!")
@@ -991,12 +992,12 @@ if __name__ == "__main__":
             while True:
                 #Prompt user to select option from the menu
                 try:
-                    option = int(input(f"\nSelect an option: \n1. Add member \n2. View members \n3. Record contribution \n4. View contributions \n5. Calculate member total \n6. Calculate group total \n7. Add loan \n8. View loans \n9. Add Repayment \n10. View repayments \n11. View Settlements \n12. Close \n").strip())
+                    menu_choice = int(input(f"\nSelect an option: \n1. Add member \n2. View members \n3. Record contribution \n4. View contributions \n5. Calculate member total \n6. Calculate group total \n7. Add loan \n8. View loans \n9. Add Repayment \n10. View repayments \n11. View Settlements \n12. Close \n").strip())
 
-                    if option == 1:
+                    if menu_choice == 1:
                         add_member(conn)
 
-                    elif option == 2:
+                    elif menu_choice == 2:
                         if has_members(conn):
                             print("Members")
                             print_separator(35)
@@ -1005,7 +1006,7 @@ if __name__ == "__main__":
                         else:
                             print("No member has been added yet.")
 
-                    elif option == 3:
+                    elif menu_choice == 3:
                         if has_members(conn):
                             print("Available members:")
                             print_separator(35)
@@ -1014,13 +1015,13 @@ if __name__ == "__main__":
                         else:
                             print("No member has been added yet.")
 
-                    elif option == 4:
+                    elif menu_choice == 4:
                         if has_members(conn):
                             view_contributions(conn)
                         else:
                             print("No member has been added yet.")
 
-                    elif option == 5:
+                    elif menu_choice == 5:
                         if has_members(conn):
                             print("Available members:")
                             print_separator(35)
@@ -1029,28 +1030,28 @@ if __name__ == "__main__":
                         else:
                             print("No member has been added yet.")
 
-                    elif option == 6:
+                    elif menu_choice == 6:
                         calc_group_total(conn)
 
-                    elif option == 7:
+                    elif menu_choice == 7:
                         #if has_members(conn):
                             add_loan(conn)
                         #else:
                         #  print("No contributions have been made yet!")
                     
-                    elif option == 8:
+                    elif menu_choice == 8:
                         view_loans(conn)
 
-                    elif  option == 9:
+                    elif  menu_choice == 9:
                         add_repayment(conn)
 
-                    elif  option == 10:
+                    elif  menu_choice == 10:
                         view_repayments(conn)
 
-                    elif  option == 11:
+                    elif  menu_choice == 11:
                         settlements(conn)
 
-                    elif option == 12:
+                    elif menu_choice == 12:
                         print("Goodbye!")
                         break
 
