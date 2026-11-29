@@ -800,19 +800,19 @@ def validate_repayment_choice():
     return repayment_choice
 
 def prompt_borrower_id(borrower_config):
-    person_id = input(f"Enter {borrower_config['singular_name'].capitalize()} ID or Enter '0' to go back: ").strip().capitalize()
+    borrower_id = input(f"Enter {borrower_config['singular_name'].capitalize()} ID or Enter '0' to go back: ").strip().capitalize()
 
-    return person_id  
+    return borrower_id  
 
-def display_borrowers_with_outstanding_loans(people_with_outstanding_loans, borrower_config):
+def display_borrowers_with_outstanding_loans(borrowers_with_outstanding_loans, borrower_config):
     print(f"AVAILABLE {borrower_config['display_label']}: \n{borrower_config['singular_name'].capitalize() + ' ID' :<12}{'Name':<17}")
 
     print_separator(45)
 
-    for row in people_with_outstanding_loans:
-        person_id = row[f"{borrower_config['singular_name']}_id"]
+    for row in borrowers_with_outstanding_loans:
+        borrower_id = row[f"{borrower_config['singular_name']}_id"]
         name = row["name"]
-        print(f"{person_id:<12}{name:<17}")
+        print(f"{borrower_id:<12}{name:<17}")
 
 def validate_borrowers_with_outstanding_loans(conn, borrower_config):
     borrowers_with_outstanding_loans = get_borrowers_with_outstanding_loans(conn, borrower_config['table_name'], borrower_config['singular_name'])
