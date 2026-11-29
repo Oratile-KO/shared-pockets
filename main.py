@@ -70,8 +70,8 @@ def create_tables(conn):
             );
                 """)
 
-def generate_id(conn, table, column, prefix):
-    query = f"""SELECT MAX(CAST(SUBSTR({column}, 2) AS INTEGER)) FROM {table}"""
+def generate_id(conn, table_name, singular_name, prefix):
+    query = f"""SELECT MAX(CAST(SUBSTR({singular_name}, 2) AS INTEGER)) FROM {table_name}"""
 
     cursor = conn.execute(query)
     
@@ -719,16 +719,16 @@ def process_repayment(conn, loans):
     
     print("Repayment successfully logged!")
 
-def get_borrowers_with_outstanding_loans(conn, table, column):
+def get_borrowers_with_outstanding_loans(conn, table_name, singular_name):
 
-    query = f"""SELECT {table}.id as 'db_id', {table}.{column}_id as '{column}_id', {table}.name as 'name'
-                        FROM {table}
+    query = f"""SELECT {table_name}.id as 'db_id', {table_name}.{singular_name}_id as '{singular_name}_id', {table_name}.name as 'name'
+                        FROM {table_name}
                         WHERE EXISTS (
                             SELECT 1
                             FROM loans
                             LEFT JOIN repayment_allocations
                                 on loans.id = repayment_allocations.loan_id
-                            WHERE loans.{column}_id = {table}.id
+                            WHERE loans.{singular_name}_id = {table_name}.id
                             GROUP BY loans.id, loans.amount
                             HAVING loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) > 0
                             )"""
@@ -737,14 +737,14 @@ def get_borrowers_with_outstanding_loans(conn, table, column):
 
     return outstanding_loans
 
-def get_outstanding_loans_for_borrower(conn, table, column, borrower_id):
-    query = f"""SELECT loans.loan_id AS 'loan_id', loans.amount AS 'original', COALESCE((SUM(repayment_allocations.amount)), 0) AS 'repaid', loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) AS 'outstanding', loans.date_issued as 'date', {table}.id as 'db_id', {table}.name as 'name'
+def get_outstanding_loans_for_borrower(conn, table_name, singular_name, borrower_id):
+    query = f"""SELECT loans.loan_id AS 'loan_id', loans.amount AS 'original', COALESCE((SUM(repayment_allocations.amount)), 0) AS 'repaid', loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) AS 'outstanding', loans.date_issued as 'date', {table_name}.id as 'db_id', {table_name}.name as 'name'
                 FROM loans
-                JOIN {table}    
-                    ON loans.{column}_id = {table}.id
+                JOIN {table_name}    
+                    ON loans.{singular_name}_id = {table_name}.id
                 LEFT JOIN repayment_allocations
                     ON loans.id = repayment_allocations.loan_id	
-                WHERE {table}.{column}_id = ?
+                WHERE {table_name}.{singular_name}_id = ?
                 GROUP BY loans.id, loans.loan_id, loans.amount, loans.date_issued
                 HAVING loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) > 0
                 ORDER BY loans.date_issued ASC, loans.id ASC"""
