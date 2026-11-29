@@ -999,21 +999,8 @@ class TestTableCreation(unittest.TestCase):
         self.assertEqual(result[0]['borrower_id'], 'B001')
         self.assertEqual(result[0]['name'], 'Kano')
 
-@pytest.fixture
-
-def conn():
-    connection = sqlite3.connect(":memory:")
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-
-    create_tables(connection)
-
-    yield connection
-
-    connection.close()
-
-def test_partially_repaid_loan(conn):
-    cursor = conn.cursor()
+def test_partially_repaid_loan(db):
+    cursor = db.cursor()
 
     cursor.execute("""
         INSERT INTO borrowers (borrower_id, name)
@@ -1046,9 +1033,9 @@ def test_partially_repaid_loan(conn):
         VALUES (?, ?, 500)
     """, (repayment_db_id, loan_db_id))
 
-    conn.commit()
+    db.commit()
 
-    results = fetch_outstanding_loans(conn, 'borrowers', 'borrower', 'B001')
+    results = fetch_outstanding_loans(db, 'borrowers', 'borrower', 'B001')
 
     assert len(results) == 1
     assert results[0]['db_id'] == borrower_db_id
@@ -1058,8 +1045,8 @@ def test_partially_repaid_loan(conn):
     assert results[0]['repaid'] == 500
     assert results[0]['outstanding'] == 4000
 
-def test_fully_repaid_loan(conn):
-    cursor = conn.cursor()
+def test_fully_repaid_loan(db):
+    cursor = db.cursor()
 
     cursor.execute("""
         INSERT INTO borrowers (borrower_id, name)
@@ -1092,14 +1079,14 @@ def test_fully_repaid_loan(conn):
         VALUES (?, ?, 4500)
     """, (repayment_db_id, loan_db_id))
 
-    conn.commit()
+    db.commit()
 
-    results = fetch_outstanding_loans(conn, 'borrowers', 'borrower', 'B001')
+    results = fetch_outstanding_loans(db, 'borrowers', 'borrower', 'B001')
 
     assert len(results) == 0
 
-def test_outstanding_loans_fifo_order(conn):
-    cursor = conn.cursor()
+def test_outstanding_loans_fifo_order(db):
+    cursor = db.cursor()
 
     cursor.execute("""
         INSERT INTO borrowers (borrower_id, name)
@@ -1124,9 +1111,9 @@ def test_outstanding_loans_fifo_order(conn):
         VALUES ('L001', 'external', ?, 4500, '2026-06-18', 'open')
     """, (borrower_db_id,))
 
-    conn.commit()
+    db.commit()
 
-    results = fetch_outstanding_loans(conn, 'borrowers', 'borrower', 'B001')
+    results = fetch_outstanding_loans(db, 'borrowers', 'borrower', 'B001')
 
     assert len(results) == 2
     assert [(loan['loan_id'], loan['original']) for loan in results] == [
@@ -1134,8 +1121,8 @@ def test_outstanding_loans_fifo_order(conn):
         ("L002", 2000.0)
     ]
 
-def test_add_repayment_current_behaviour(conn, monkeypatch):
-    cursor = conn.cursor()
+def test_add_repayment_current_behaviour(db, monkeypatch):
+    cursor = db.cursor()
 
     cursor.execute("""
         INSERT INTO borrowers (borrower_id, name)
@@ -1154,18 +1141,18 @@ def test_add_repayment_current_behaviour(conn, monkeypatch):
 
     loan_db_id = cursor.lastrowid
 
-    conn.commit()
+    db.commit()
 
     inputs = iter(['2', 'B001', '2560', '3'])
     
     monkeypatch.setattr('builtins.input', lambda _: next(inputs))
-    add_repayment(conn)
+    add_repayment(db)
     
-    repayment = conn.execute("""
+    repayment = db.execute("""
         SELECT amount FROM repayments
     """).fetchone()
 
-    allocation = conn.execute("""
+    allocation = db.execute("""
         SELECT loan_id, amount FROM repayment_allocations
     """).fetchone()
 
@@ -1173,7 +1160,7 @@ def test_add_repayment_current_behaviour(conn, monkeypatch):
     assert allocation["loan_id"] == loan_db_id
     assert allocation["amount"] == 2560
 
-    results = conn.execute("""
+    results = db.execute("""
         SELECT
         loans.amount - COALESCE(SUM(repayment_allocations.amount), 0)
             AS outstanding

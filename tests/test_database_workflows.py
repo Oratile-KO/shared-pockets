@@ -1,27 +1,11 @@
-
 import sqlite3
 import pytest
-from shared_pockets.db import create_tables
 from shared_pockets.loans import (
     add_loan,
     create_loan,
     close_fully_repaid_loans,
 )
 from shared_pockets.repayments import fetch_outstanding_loans
-
-@pytest.fixture
-def db():
-    """Provide a fresh in-memory database for each test."""
-    conn = sqlite3.connect(":memory:")
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-
-    create_tables(conn)
-
-    yield conn
-
-    conn.close()
-
 
 @pytest.fixture
 def member(db):
