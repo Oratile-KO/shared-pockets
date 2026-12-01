@@ -1,10 +1,12 @@
 import sqlite3
 import pytest
+
 from shared_pockets.loans import (
     add_loan,
     create_loan,
     close_fully_repaid_loans,
 )
+
 from shared_pockets.repayments import fetch_outstanding_loans
 
 @pytest.fixture
@@ -143,17 +145,27 @@ def test_new_external_borrower_is_rolled_back_if_loan_creation_fails(
 
     monkeypatch.setattr("builtins.input", lambda *args: next(inputs))
 
+    # Track whether the simulated failure was triggered
+    failure_called = False
+
     def fail_create_loan(*args, **kwargs):
+        nonlocal failure_called
+        failure_called = True
         raise sqlite3.IntegrityError("Deliberate test failure")
 
     monkeypatch.setattr("shared_pockets.loans.create_loan", fail_create_loan)
 
     add_loan(db)
 
+    # Confirm that the loan creation failure was triggered
+    assert failure_called is True
+
+    # Confirm that the borrower was rolled back
     borrower_count = db.execute(
         "SELECT COUNT(*) FROM borrowers"
     ).fetchone()[0]
 
+    # Confirm that no loan was created
     loan_count = db.execute(
         "SELECT COUNT(*) FROM loans"
     ).fetchone()[0]

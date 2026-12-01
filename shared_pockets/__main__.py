@@ -1,37 +1,44 @@
 import sqlite3
-from shared_pockets.db import create_tables
+
+from shared_pockets.db import (
+    create_tables,
+    connect,
+)
 from shared_pockets.ui import (
     print_separator,
 )
+
 from shared_pockets.members import (
     add_member, 
     view_members,
     has_members
 )
+
 from shared_pockets.contributions import (
     add_contribution,
     view_contributions,
     display_group_total, 
     display_member_total,
 )
+
 from shared_pockets.loans import (
     add_loan,
     view_loans,
 )
+
 from shared_pockets.repayments import (
     add_repayment,
     view_repayments,
 )
+
 from shared_pockets.settlements import display_settlements
 
 if __name__ == "__main__":   
     try:
-        with sqlite3.connect("shared_pockets.db") as conn:
-            conn.row_factory = sqlite3.Row
-            conn.execute("PRAGMA foreign_keys = ON")
-
+        with connect("shared_pockets.db") as conn:
             create_tables(conn)
 
+        def main():
             while True:
                 try:
                     menu_choice = int(input(f"\nSelect an option: \n1. Add member \n2. View members \n3. Record contribution \n4. View contributions \n5. Calculate member total \n6. Calculate group total \n7. Add loan \n8. View loans \n9. Add Repayment \n10. View repayments \n11. View Settlements \n12. Close \n").strip())

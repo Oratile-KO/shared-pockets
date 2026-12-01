@@ -1,5 +1,6 @@
+import sqlite3
+
 def create_tables(conn):
-    
     conn.execute("""
             CREATE TABLE IF NOT EXISTS members (
                 id INTEGER PRIMARY KEY,
@@ -8,6 +9,7 @@ def create_tables(conn):
                 date_joined DATE NOT NULL
             );
         """)
+    
     conn.execute("""
                     CREATE TABLE IF NOT EXISTS contributions (
                     id INTEGER PRIMARY KEY,
@@ -17,6 +19,7 @@ def create_tables(conn):
                     FOREIGN KEY (member_id) REFERENCES members(id)
             );
          """)
+    
     conn.execute("""
                     CREATE TABLE IF NOT EXISTS borrowers (
                     id INTEGER PRIMARY KEY,
@@ -24,6 +27,7 @@ def create_tables(conn):
                     name TEXT NOT NULL
             );
         """)
+    
     conn.execute("""
                     CREATE TABLE IF NOT EXISTS loans (
                     id INTEGER PRIMARY KEY,
@@ -47,6 +51,7 @@ def create_tables(conn):
                     FOREIGN KEY (borrower_id) REFERENCES borrowers(id)
             );
         """)
+    
     conn.execute("""
                     CREATE TABLE IF NOT EXISTS repayments (
                     id INTEGER PRIMARY KEY,
@@ -55,6 +60,7 @@ def create_tables(conn):
                     date DATE NOT NULL
             );
         """)
+    
     conn.execute("""
                     CREATE TABLE IF NOT EXISTS repayment_allocations (
                     id INTEGER PRIMARY KEY,
@@ -65,6 +71,13 @@ def create_tables(conn):
                     FOREIGN KEY (loan_id) REFERENCES loans(id)
             );
                 """)
+
+def connect(db_path):
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+
+    return conn
 
 def generate_id(conn, table_name, column_name, prefix):
     query = f"""SELECT MAX(CAST(SUBSTR({column_name}, 2) AS INTEGER)) FROM {table_name}"""

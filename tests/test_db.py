@@ -3,14 +3,15 @@ import pytest
 
 from unittest.mock import call, Mock, patch
 
-from shared_pockets.db import create_tables
 from shared_pockets.members import fetch_member_db_id
+
 from shared_pockets.contributions import (
     add_contribution,
     validate_contribution_amount,
     insert_contribution,
     ask_member_db_id,
 )
+
 from shared_pockets.repayments import (
     create_repayment,
     fetch_borrowers_with_outstanding_loans,
@@ -28,8 +29,6 @@ class TestTableCreation:
             'borrowers'
         }
 
-        create_tables(db)
-
         tables = db.execute("""
             SELECT name
             FROM sqlite_master
@@ -42,8 +41,28 @@ class TestTableCreation:
 
         assert returned_table_names == expected_table_names
 
+    def test_connect_configures_row_factory_and_foreign_keys(self, db):
+        db.execute("""
+            INSERT INTO members(member_id, name, date_joined)
+            VALUES('M001', 'Kano','2026-01-15')
+        """)
+
+        member_db_id = 'M999'
+
+        member = db.execute("""
+            SELECT *
+            FROM members
+        """).fetchone()
+
+        assert member["name"] == 'Kano'
+
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("""
+            INSERT INTO contributions(member_id, amount, date)
+            VALUES(?, 300, '2026-01-15')
+            """, (member_db_id,))
+
     def test_contribution_rejects_invalid_member(self, db):
-        create_tables(db)
 
         with pytest.raises(sqlite3.IntegrityError):
             db.execute("""
@@ -52,7 +71,6 @@ class TestTableCreation:
             """)
 
     def test_contribution_accepts_valid_member(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -75,7 +93,6 @@ class TestTableCreation:
         assert contribution['member_id'] == member_db_id
 
     def test_duplicate_member_id_rejected(self, db):
-        create_tables(db)
 
         db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -89,8 +106,7 @@ class TestTableCreation:
             """)
 
     def test_member_loan_rejects_external_borrower_id(self, db):
-        create_tables(db)
-
+         
         cursor = db.execute("""
             INSERT INTO borrowers(borrower_id, name)
             VALUES('B001', 'Sli')
@@ -110,7 +126,6 @@ class TestTableCreation:
         assert context.value.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_CHECK
 
     def test_member_loan_accepts_valid_member(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -138,7 +153,6 @@ class TestTableCreation:
         assert loan['amount'] == 2000
 
     def test_external_loan_accepts_valid_external_borrower(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO borrowers(borrower_id, name)
@@ -167,7 +181,6 @@ class TestTableCreation:
 
 
     def test_create_repayment_records_payment_and_allocation(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -212,7 +225,6 @@ class TestTableCreation:
         assert repayment_allocations['amount'] == repayment_amount
 
     def test_invalid_repayment_rollback(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -263,7 +275,6 @@ class TestTableCreation:
         assert loan['loan_id'] == 'L001'
 
     def test_create_payment_rejects_empty_repayment_allocations(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -302,7 +313,6 @@ class TestTableCreation:
         assert repayment_allocations_records == 0
 
     def test_add_contribution_current_behavior(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -331,7 +341,6 @@ class TestTableCreation:
         assert contributions_recorded == 1
 
     def test_add_contribution_invalid_member_then_valid_member(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -367,7 +376,6 @@ class TestTableCreation:
         ]
 
     def test_add_contribution_member_id_normalization(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -396,8 +404,7 @@ class TestTableCreation:
         assert contributions_recorded == 1
 
     def test_get_member_db_id_with_valid_member(self, db):
-        create_tables(db)
-
+         
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
             VALUES('M001', 'Mosa','2026-09-13')
@@ -414,8 +421,7 @@ class TestTableCreation:
         assert returned_member_db_id == expected_member_db_id
 
     def test_get_member_db_id_with_invalid_member(self, db):
-        create_tables(db)
-
+         
         db.execute("""
             INSERT INTO members(member_id, name, date_joined)
             VALUES('M001', 'Mosa','2026-09-13')
@@ -456,7 +462,6 @@ class TestTableCreation:
         assert contribution_amount == expected_amount
 
     def test_valid_member_db_id(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -473,7 +478,6 @@ class TestTableCreation:
         assert member_db_id == expected_member_db_id
 
     def test_reprompts_after_empty_member_id(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -495,7 +499,6 @@ class TestTableCreation:
         )
 
     def test_reprompts_after_member_id_not_found(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -517,7 +520,6 @@ class TestTableCreation:
         )
 
     def test_invalid_amount_then_valid_amount_in_full_function(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -553,7 +555,6 @@ class TestTableCreation:
         ]
 
     def test_add_contribution_database_error_rollback(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -605,7 +606,6 @@ class TestTableCreation:
         assert members["name"] == 'Mosa'
 
     def test_valid_insert_contributions(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -637,7 +637,6 @@ class TestTableCreation:
         assert contributions_count == 1
 
     def test_insert_contributions_rollback(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -684,7 +683,6 @@ class TestTableCreation:
         assert members["name"] == 'Mosa'
 
     def test_member_with_outstanding_loan(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO members(member_id, name, date_joined)
@@ -713,7 +711,6 @@ class TestTableCreation:
         assert result[0]["name"] == "Mosa"
 
     def test_external_borrower_with_outstanding_loan(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO borrowers(borrower_id, name)
@@ -742,7 +739,6 @@ class TestTableCreation:
         assert result[0]["name"] == "Kano"
 
     def test_borrower_with_fully_repaid_loan(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO borrowers(borrower_id, name)
@@ -782,7 +778,6 @@ class TestTableCreation:
         assert len(result) == 0
 
     def test_borrower_with_multiple_loans_outstanding(self, db):
-        create_tables(db)
 
         cursor = db.execute("""
             INSERT INTO borrowers(borrower_id, name)

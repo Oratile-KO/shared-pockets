@@ -1,6 +1,5 @@
 import pytest
 from unittest.mock import patch
-import unittest
 from shared_pockets.repayments import (
     allocate_repayment,
     ask_repayment_amount,
