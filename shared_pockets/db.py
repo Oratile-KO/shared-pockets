@@ -1,5 +1,10 @@
 import sqlite3
 
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).parent.parent
+DATABASE_PATH = PROJECT_ROOT/'shared_pockets.db'
+
 def create_tables(conn):
     conn.execute("""
             CREATE TABLE IF NOT EXISTS members (

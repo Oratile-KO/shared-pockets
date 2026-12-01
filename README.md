@@ -28,6 +28,7 @@ The project focuses on building a practical financial management system while le
 * Repayment allocation history
 * Settlement preview
 * Year-end settlement business rules
+* Automated testing
 
 ## Settlement Model
 
@@ -99,7 +100,6 @@ The application is designed to record and support these decisions rather than au
 * Settlement debt tracking
 * Financial reports
 * Data visualization
-* Automated testing
 * Flask web interface
 * Authentication
 * Deployment
@@ -128,3 +128,9 @@ Planned:
 * Pandas
 * Matplotlib
 * PostgreSQL
+
+## Database location
+
+* The application stores its SQLite database (shared_pockets.db) in the project root directory.
+* The database path is resolved relative to the application's source files, so launching the application from a different working directory does not create a separate database.
+* The database location is currently fixed and is not configurable through an environment variable.

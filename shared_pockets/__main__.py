@@ -3,6 +3,7 @@ import sqlite3
 from shared_pockets.db import (
     create_tables,
     connect,
+    DATABASE_PATH,
 )
 from shared_pockets.ui import (
     print_separator,
@@ -12,7 +13,7 @@ from shared_pockets.ui import (
 from shared_pockets.members import (
     add_member, 
     view_members,
-    has_members
+    has_members,
 )
 
 from shared_pockets.contributions import (
@@ -40,7 +41,7 @@ def prompt_main_menu_choice():
     return input("\nSelect an option: \n1. Add member \n2. View members \n3. Record contribution \n4. View contributions \n5. Calculate member total \n6. Calculate group total \n7. Add loan \n8. View loans \n9. Add Repayment \n10. View repayments \n11. View Settlements \n12. Close \n").strip()
 
 def main():
-    conn = connect("shared_pockets.db")
+    conn = connect(DATABASE_PATH)
     try:
         create_tables(conn)
 
