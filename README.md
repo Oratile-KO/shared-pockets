@@ -28,7 +28,64 @@ The project focuses on building a practical financial management system while le
 * Repayment allocation history
 * Settlement preview
 * Year-end settlement business rules
-* Automated testing
+* Automated testing (pytest)
+
+## Getting Started
+
+### Requirements
+
+* Python 3.10 or newer
+
+### Setup
+
+From the project root:
+
+```
+python -m venv .venv
+.venv\Scripts\Activate.ps1        # Windows (PowerShell)
+source .venv/bin/activate         # macOS / Linux
+pip install -e ".[dev]"
+```
+
+### Run the application
+
+```
+python -m shared_pockets
+```
+
+On first launch the database file is created automatically.
+
+### Run the tests
+
+```
+pytest
+```
+
+Each test runs against its own fresh in-memory database, so tests never touch `shared_pockets.db`.
+
+## Project Structure
+
+```
+shared_pockets/
+    __main__.py       Entry point and main menu
+    config.py         Borrower type configuration
+    db.py             Connection setup, table creation, ID generation
+    ui.py             Shared prompt and menu helpers
+    members.py        Member management
+    contributions.py  Contributions and totals
+    loans.py          Loans and external borrowers
+    repayments.py     Repayments and FIFO allocation
+    settlements.py    Settlement preview
+tests/
+    conftest.py       Shared fixtures (database, member)
+    test_*.py         One test file per module
+docs/
+    DECISIONS.md      Design decisions and their reasons
+```
+
+The code in each module is gradually being organised into three kinds of function: database access, pure calculations, and prompts/display. This keeps the business logic reusable when the command-line interface is later replaced by a web interface.
+
+Known issues and planned work are tracked in the GitHub Issues for this repository.
 
 ## Settlement Model
 
@@ -38,16 +95,19 @@ Shared Pockets separates the theoretical value of the stokvel from the money cur
 
 The theoretical pool represents the total amount contributed by members.
 
+```
 Theoretical Pool = Total Contributions
-
+```
 
 ### Currently Available Pool
 
 The currently available pool represents contribution money that is currently available after accounting for loans and repayments.
 
+```
 Available Pool = Total Contributions
-                  - Total Loans
-                  + Total Repayments
+                 - Total Loans
+                 + Total Repayments
+```
 
 Expenses and other withdrawals may be incorporated into this calculation in the future.
 
@@ -55,6 +115,7 @@ Expenses and other withdrawals may be incorporated into this calculation in the 
 
 A member's theoretical entitlement is based on their contributions and outstanding member loans.
 
+```
 Outstanding Member Loan =
     Total Member Loans
     - Repayments Allocated to Member Loans
@@ -62,7 +123,7 @@ Outstanding Member Loan =
 Theoretical Member Entitlement =
     Member Contributions
     - Outstanding Member Loan
-
+```
 
 A member cannot receive a negative settlement. If their outstanding loan is greater than their contribution entitlement, their settlement is R0 and the remaining amount remains an outstanding debt.
 
@@ -93,25 +154,32 @@ The application is designed to record and support these decisions rather than au
 * A borrower who later becomes a member retains their historical external borrower records.
 * A member or external borrower can have outstanding debt after year-end.
 * Settlement and distribution decisions should remain traceable to the underlying financial records.
+* Bank charges on a loan are the borrower's responsibility and are recorded as separate fee records linked to that loan.
 
-## Planned Features
+## Database Location
 
-* Year-end settlement recording
-* Settlement debt tracking
-* Financial reports
-* Data visualization
-* Flask web interface
-* Authentication
-* Deployment
+* The application stores its SQLite database (`shared_pockets.db`) in the project root directory.
+* The path is resolved relative to the application's source files, so launching the application from a different working directory does not create a separate database.
+* The database file is created on first run and is excluded from version control.
+* The location is currently fixed and is not configurable through an environment variable.
+* Because the path is based on the source files, the application is intended to be run from a project checkout (editable install), not from a regular installed package.
+
+## Roadmap
+
+Current focus: refactoring in small slices, each ending with a feature the family can use.
+
+1. **Foundations:** consistent money and date handling, corrections without deleting records, schema versioning.
+2. **Trustworthy numbers:** amounts that never drift.
+3. **Audit trail:** reversals instead of edits, backdated entries.
+4. **Reconciliation:** loan fees, and a comparison of the app's balance with the bank's.
+5. **Settlement:** year-end calculation, shortfall options, recorded decisions.
+6. **Parity:** the app matches the family spreadsheet for a full cycle.
+
+Flask web interface, authentication and deployment come after these.
 
 ## Project Status
 
-Active development
-
-Current development focus:
-
-* Year-end settlement and distribution design
-* Formalizing business rules before implementation
+Active development. Current version: v0.3 (housekeeping: tests reorganised, single database fixture, `connect()` helper and `main()` entry point).
 
 ## Technologies
 
@@ -120,6 +188,7 @@ Currently:
 * Python
 * SQLite
 * SQL
+* pytest
 
 Planned:
 
@@ -128,9 +197,3 @@ Planned:
 * Pandas
 * Matplotlib
 * PostgreSQL
-
-## Database location
-
-* The application stores its SQLite database (shared_pockets.db) in the project root directory.
-* The database path is resolved relative to the application's source files, so launching the application from a different working directory does not create a separate database.
-* The database location is currently fixed and is not configurable through an environment variable.
