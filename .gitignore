@@ -28,6 +28,9 @@ MANIFEST
 
 #SQLite database
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
 
 # PyInstaller
 #   Usually these files are written by a python script from a template
