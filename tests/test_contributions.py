@@ -256,3 +256,12 @@ def test_invalid_amount_then_valid_amount_in_full_function(db, member):
         call('Invalid amount. Please enter a numeric value!'),
         call('Contribution added successfully!')
     ]
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="M3: Contribution validator accepts non-finite numeric values"
+)
+@pytest.mark.parametrize("amount", ["nan", "inf"])
+def test_validate_contribution_amount_rejects_non_finite_values(amount):
+    with pytest.raises(ValueError):
+        validate_contribution_amount(amount)

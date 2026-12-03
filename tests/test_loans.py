@@ -51,6 +51,15 @@ def test_validate_loan_amount_rejects_zero_and_negative_amounts(amount):
     with pytest.raises(ValueError):
         validate_loan_amount(amount)
 
+@pytest.mark.xfail(
+    strict=True,
+    reason="M2: Loan validator accepts non-finite numeric values"
+)
+@pytest.mark.parametrize("amount", ["nan", "inf"])
+def test_validate_loan_amount_rejects_non_finite_values(amount):
+    with pytest.raises(ValueError):
+        validate_loan_amount(amount)
+
 # --------------------------------------------------
 # Loan status
 # --------------------------------------------------
@@ -99,6 +108,47 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
             assert status == "open"
         else:
             assert status == "closed"
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="M1: Floating-point residue prevents fully repaid loans from closing"
+)
+def test_loan_closes_after_decimal_repayments(db, member):
+    loan_id = create_loan(
+        db, member, "member", 0.30, "2026-01-01"
+    )
+
+    loan_db_id = db.execute(
+        "SELECT id FROM loans WHERE loan_id = ?",
+        (loan_id,),
+    ).fetchone()["id"]
+
+    for index, repayment_amount in enumerate((0.10, 0.20), start=1):
+        cursor = db.execute(
+            """
+            INSERT INTO repayments (repayment_id, amount, date)
+            VALUES (?, ?, ?)
+            """,
+            (f"R{index:03}", repayment_amount, "2026-01-10"),
+        )
+
+        db.execute(
+            """
+            INSERT INTO repayment_allocations
+                (repayment_id, loan_id, amount)
+            VALUES (?, ?, ?)
+            """,
+            (cursor.lastrowid, loan_db_id, repayment_amount),
+        )
+
+        close_fully_repaid_loans(db)
+
+    status = db.execute(
+        "SELECT status FROM loans WHERE id = ?",
+        (loan_db_id,),
+    ).fetchone()["status"]
+
+    assert status == "closed"
 
 # --------------------------------------------------
 # New external borrower rollback
