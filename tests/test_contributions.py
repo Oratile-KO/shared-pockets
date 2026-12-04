@@ -257,11 +257,73 @@ def test_invalid_amount_then_valid_amount_in_full_function(db, member):
         call('Contribution added successfully!')
     ]
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="M3: Contribution validator accepts non-finite numeric values"
+@pytest.mark.parametrize(
+    "amount, expected",
+    [
+        # Accepted amounts
+        ("10", 10.0),
+        ("10.5", 10.5),
+        ("10.50", 10.50),
+        ("0.50", 0.50),
+        pytest.param("R10", 10.0, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator does not accept R-prefixed amounts"
+        )),
+        pytest.param("r10", 10.0, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator does not accept R-prefixed amounts"
+        )),
+        pytest.param("R 10.50", 10.50, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator does not accept R-prefixed amounts"
+        )),
+        (" 10 ", 10.0),
+
+        # Rejected amounts
+        ("", None),
+        (" ", None),
+        ("abc", None),
+        ("0", None),
+        ("0.00", None),
+        ("-5", None),
+        pytest.param("+100", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts explicit plus signs"
+        )),
+        pytest.param("1_000", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts underscores"
+        )),
+        pytest.param("1e3", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts scientific notation"
+        )),
+        pytest.param("1E3", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts scientific notation"
+        )),
+        pytest.param("nan", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts NaN"
+        )),
+        pytest.param("inf", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts infinity"
+        )),
+        pytest.param(".5", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts amounts without leading zero"
+        )),
+        pytest.param("5.", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts amounts without decimal digits"
+        )),
+        ("1,000", None),
+        ("1 000", None),
+        ("100,50", None),
+        pytest.param("0.001", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts more than two decimal places"
+        )),
+        pytest.param("10.005", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Contribution validator accepts more than two decimal places"
+        )),
+        ("R-10", None),
+        ("10R", None),
+        ("RR10", None),
+    ],
 )
-@pytest.mark.parametrize("amount", ["nan", "inf"])
-def test_validate_contribution_amount_rejects_non_finite_values(amount):
-    with pytest.raises(ValueError):
-        validate_contribution_amount(amount)
+def test_validate_contribution_amount_format(amount, expected):
+    if expected is None:
+        with pytest.raises(ValueError):
+            validate_contribution_amount(amount)
+    else:
+        assert validate_contribution_amount(amount) == expected
