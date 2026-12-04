@@ -27,7 +27,7 @@ Introduce a dataclass to store the pending loan details in memory. The loan crea
 * Positive: the dataclass is a plain data object that a web interface can reuse.
 * Negative: the change-amount and change-borrower options were not implemented at the time.
 
-**Update, 03 December 2026:** The dataclass is named `LoanDraft` (no longer `DraftLoan`), and the draft-creation functions are `draft_loan_for_existing_borrower` and `draft_loan_for_external_borrower`. Change amount and change borrower are now implemented in `review_loan_draft`. The borrower and loan inserts still happen in separate steps inside `add_loan`; a single atomic service function is planned for M3.
+**Update, 03 December 2026:** The dataclass is named `LoanDraft` (no longer `DraftLoan`), and the draft-creation functions are `draft_loan_for_existing_borrower` and `draft_loan_for_external_borrower`. Change amount and change borrower are now implemented in `review_loan_draft`. The borrower and loan inserts already happen in one transaction in `add_loan` (one commit, one rollback), which `test_new_external_borrower_is_rolled_back_if_loan_creation_fails` proves. Extracting them into a single function is a structural cleanup, not a behaviour change.
 
 ---
 
@@ -166,7 +166,9 @@ Requires a fees table (Phase 1) and changes to outstanding-balance calculations 
 Human-readable IDs use a letter prefix and three digits: M (member), B (borrower), L (loan), R (repayment). Each table also has an integer primary key `id` used for foreign keys.
 
 ### Consequences
-`generate_id` takes the highest existing number and adds one. This breaks past 999 (width) and is not safe for concurrent users, which matters when the web version arrives.
+`generate_id` takes the highest existing number and adds one. Numbers above 999 still work (M1000), because the width is only a minimum. The real risks are text sorting (M1000 sorts before M999 as text), two simultaneous users generating the same ID, and ID reuse if the newest row is ever deleted.
+
+**Update: 05 December 2026:** The earlier claim that this "breaks past 999" was wrong. Whether to store the prefixed ID at all, or display a letter plus the zero-padded integer `id`, is now an open design question that changes the schema, so it must be decided before the schema freeze.
 
 ---
 
