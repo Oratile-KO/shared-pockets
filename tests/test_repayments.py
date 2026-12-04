@@ -433,3 +433,65 @@ def test_fetch_outstanding_loans_uses_loan_id_as_tiebreaker(db, member):
         first_loan_id,
         second_loan_id,
     ]
+
+OUTSTANDING_BALANCE = 100_000  # large on purpose, see note below
+
+
+def m1_xfail(reason):
+    return pytest.mark.xfail(strict=True, reason=f"M1: {reason}")
+
+
+@pytest.mark.parametrize(
+    "amount, expected",
+    [
+        # Accepted amounts
+        ("10", 10.0),
+        ("10.5", 10.5),
+        ("10.50", 10.50),
+        ("0.50", 0.50),
+        pytest.param("R10", 10.0, marks=m1_xfail("Repayment prompt does not accept R-prefixed amounts")),
+        pytest.param("r10", 10.0, marks=m1_xfail("Repayment prompt does not accept R-prefixed amounts")),
+        pytest.param("R 10.50", 10.50, marks=m1_xfail("Repayment prompt does not accept R-prefixed amounts")),
+        (" 10 ", 10.0),
+
+        # Rejected amounts
+        ("", None),
+        (" ", None),
+        ("abc", None),
+        ("0", None),
+        ("0.00", None),
+        ("-5", None),
+        pytest.param("+100", None, marks=m1_xfail("Repayment prompt accepts explicit plus signs")),
+        pytest.param("1_000", None, marks=m1_xfail("Repayment prompt accepts underscores")),
+        pytest.param("1e3", None, marks=m1_xfail("Repayment prompt accepts scientific notation")),
+        pytest.param("1E3", None, marks=m1_xfail("Repayment prompt accepts scientific notation")),
+        pytest.param("nan", None, marks=m1_xfail("Repayment prompt accepts NaN")),
+        ("inf", None),  # already rejected: no finite balance is large enough
+        pytest.param(".5", None, marks=m1_xfail("Repayment prompt accepts amounts without a leading digit")),
+        pytest.param("5.", None, marks=m1_xfail("Repayment prompt accepts amounts without decimal digits")),
+        ("1,000", None),
+        ("1 000", None),
+        ("100,50", None),
+        pytest.param("0.001", None, marks=m1_xfail("Repayment prompt accepts more than two decimal places")),
+        pytest.param("10.005", None, marks=m1_xfail("Repayment prompt accepts more than two decimal places")),
+        ("R-10", None),
+        ("10R", None),
+        ("RR10", None),
+    ],
+)
+def test_ask_repayment_amount_format(amount, expected):
+    if expected is not None:
+        # One scripted answer: a re-prompt raises StopIteration and fails
+        # the test instead of looping forever.
+        with patch("builtins.input", side_effect=[amount]) as mock_input:
+            result = ask_repayment_amount("John", OUTSTANDING_BALANCE)
+
+        assert result == expected
+        assert mock_input.call_count == 1
+
+    else:
+        with patch("builtins.input", side_effect=[amount, "10"]) as mock_input:
+            result = ask_repayment_amount("John", OUTSTANDING_BALANCE)
+
+        assert result == 10.0
+        assert mock_input.call_count == 2

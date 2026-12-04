@@ -15,50 +15,86 @@ from shared_pockets.loans import (
 @pytest.mark.parametrize(
     "amount, expected",
     [
-        ("100", 100.0),
-        ("250.50", 250.50),
+        # Accepted amounts
+        ("10", 10.0),
+        ("10.5", 10.5),
+        ("10.50", 10.50),
         ("0.50", 0.50),
-        (100, 100.0),
+        pytest.param(
+            "R10", 10.0,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="M1: Loan validator does not accept R-prefixed amounts"
+            )
+        ),
+        pytest.param(
+            "r10", 10.0,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="M1: Loan validator does not accept R-prefixed amounts"
+            )
+        ),
+        pytest.param(
+            "R 10.50", 10.50,
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="M1: Loan validator does not accept R-prefixed amounts"
+            )
+        ),
+        (" 10 ", 10.0),
+
+        # Rejected amounts
+        ("", None),
+        (" ", None),
+        ("abc", None),
+        ("0", None),
+        ("0.00", None),
+        ("-5", None),
+
+        pytest.param("+100", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts explicit plus signs"
+        )),
+        pytest.param("1_000", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts underscores"
+        )),
+        pytest.param("1e3", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts scientific notation"
+        )),
+        pytest.param("1E3", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts scientific notation"
+        )),
+        pytest.param("nan", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts NaN"
+        )),
+        pytest.param("inf", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts infinity"
+        )),
+        pytest.param(".5", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts amounts without leading zero"
+        )),
+        pytest.param("5.", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts amounts without decimal digits"
+        )),
+        ("1,000", None),
+        ("1 000", None),
+        ("100,50", None),
+        pytest.param("0.001", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts more than two decimal places"
+        )),
+        pytest.param("10.005", None, marks=pytest.mark.xfail(
+            strict=True, reason="M1: Loan validator accepts more than two decimal places"
+        )),
+        ("R-10", None),
+        ("10R", None),
+        ("RR10", None),
     ],
 )
-def test_validate_loan_amount_accepts_valid_amounts(amount, expected):
-    assert validate_loan_amount(amount) == expected
-
-
-@pytest.mark.parametrize(
-    "amount",
-    [
-        "abc",
-        "",
-        " ",
-    ],
-)
-def test_validate_loan_amount_rejects_non_numeric_input(amount):
-    with pytest.raises(ValueError):
-        validate_loan_amount(amount)
-
-
-@pytest.mark.parametrize(
-    "amount",
-    [
-        "0",
-        "0.0",
-        "-1",
-        "-250.50",
-    ],
-)
-def test_validate_loan_amount_rejects_zero_and_negative_amounts(amount):
-    with pytest.raises(ValueError):
-        validate_loan_amount(amount)
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="M2: Loan validator accepts non-finite numeric values"
-)
-@pytest.mark.parametrize("amount", ["nan", "inf"])
-def test_validate_loan_amount_rejects_non_finite_values(amount):
-    with pytest.raises(ValueError):
-        validate_loan_amount(amount)
+def test_validate_loan_amount_format(amount, expected):
+    if expected is None:
+        with pytest.raises(ValueError):
+            validate_loan_amount(amount)
+    else:
+        assert validate_loan_amount(amount) == expected
 
 # --------------------------------------------------
 # Loan status
