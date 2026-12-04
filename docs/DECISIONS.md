@@ -181,3 +181,38 @@ Human-readable IDs use a letter prefix and three digits: M (member), B (borrower
 
 ### Decision
 `borrowers.py` sits at the same layer as `members.py` and imports only `db`, `config` and `ui`. It must never import from `loans` or `repayments`.
+
+---
+
+## Amounts have at most two decimal places and a strict input format
+
+**Date:** 03 December 2026
+
+**Status:** Accepted, enforcement planned for M1
+
+### Context
+Amounts are rand values, and the smallest real unit is one cent. The validators currently use Python's `float()`, which accepts many forms that are not what a person types for a rand amount: `nan`, `inf`, scientific notation (`1e3`), underscores (`1_000`), a leading plus, and values below a cent (`0.001`). The loan, contribution and repayment code each have their own copy of this check, and the repayment prompt parses the input inline.
+
+Thousands separators and decimal commas are ambiguous. "1,000" could mean one thousand (English-style grouping) or one rand (the South African decimal-comma convention), so accepting either meaning risks silently recording an amount that is wrong by a factor of a thousand.
+
+### Decision
+Every amount (contributions, loans, repayments, and later fees) must be greater than zero, with at most two decimal places. The check is applied to the text entered, before conversion to a number.
+
+Accepted format: an optional leading "R" (any case, optionally followed by a space), then one or more digits, optionally followed by a decimal point and one or two digits. Examples: 10, 10.5, 10.50, 0.50, R10.
+
+Rejected:
+* blank input
+* scientific notation, `nan` and `inf`
+* underscores
+* a leading plus or minus sign
+* a decimal point with no digit before or after it (`.5`, `5.`)
+* thousands separators (comma or space)
+* a comma as the decimal separator
+
+Rejecting thousands separators and decimal commas is deliberate: a silently wrong amount is worse than an error message. Error messages state the expected format, for example "Enter the amount as digits with up to two decimals, for example 1500 or 1500.50."
+
+### Consequences
+* The three validator copies, plus the inline repayment check, become one shared function in M1.
+* Strict `xfail` tests document the current gaps until M1 is done.
+* Displayed amounts use grouping commas (for example R1,500.00) but typed amounts cannot, so a person copying a displayed amount back in will see an error. Accepting strictly formatted grouping commas (groups of exactly three digits) may be reconsidered in M1, because that form is unambiguous.
+* The text-based check feeds the Phase 1 decision between integer cents and `Decimal`, since parsing the string is where the two-decimal rule is enforced.
