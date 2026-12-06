@@ -218,3 +218,35 @@ Rejecting thousands separators and decimal commas is deliberate: a silently wron
 * Strict `xfail` tests document the current gaps until M1 is done.
 * Displayed amounts use grouping commas (for example R1,500.00) but typed amounts cannot, so a person copying a displayed amount back in will see an error. Accepting strictly formatted grouping commas (groups of exactly three digits) may be reconsidered in M1, because that form is unambiguous.
 * The text-based check feeds the Phase 1 decision between integer cents and `Decimal`, since parsing the string is where the two-decimal rule is enforced.
+
+---
+
+## Seed script for the development database
+
+**Date:** 06 December 2026
+
+**Status:** Implemented
+
+### Context
+Rebuilding the test database by hand is slow, and schema changes in Phase 1
+will force frequent rebuilds. The data should also exercise the rules in the
+README (FIFO across loans, same-date tie-break, settlement shortfall).
+
+### Decision
+`python -m shared_pockets.seed` builds a deterministic database of fictional
+people and fixed amounts. It reuses the app's own functions, so a schema or
+rule change that breaks the app also breaks the seed. It builds into a
+temporary file and swaps it into place, so a failed build never leaves a
+half-seeded database. An existing database is only replaced with `--reset`,
+after the script shows what the file contains and asks for confirmation
+(`--yes` skips the prompt for tests).
+
+### Consequences
+* The default target is the app's own database, because the app cannot open
+  another file yet. At the schema freeze, either default the seed to a separate
+  development database (and make the app's path configurable) or remove
+  `--reset`, so the script cannot touch real records.
+* `create_repayment` gained an optional `date_paid`.
+* `test_display_settlements_matches_the_documented_figures` is a
+  characterisation test of the printed output; update or delete it when
+  `display_settlements` is split.

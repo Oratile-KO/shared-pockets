@@ -197,3 +197,15 @@ Planned:
 * Pandas
 * Matplotlib
 * PostgreSQL
+
+## Development
+
+Rebuild the development database with fictional data (this replaces the
+database after asking for confirmation):
+
+```
+python -m shared_pockets.seed --reset
+```
+
+The scenarios and their expected figures are documented at the top of
+`shared_pockets/seed.py` and checked by `tests/test_seed.py`.
