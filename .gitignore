@@ -31,6 +31,7 @@ MANIFEST
 *.db-journal
 *.db-wal
 *.db-shm
+*.db.tmp
 
 # PyInstaller
 #   Usually these files are written by a python script from a template

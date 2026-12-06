@@ -1,5 +1,7 @@
 import pytest, sqlite3
 
+from datetime import datetime
+
 from unittest.mock import patch
 
 from shared_pockets.loans import create_loan
@@ -495,3 +497,28 @@ def test_ask_repayment_amount_format(amount, expected):
 
         assert result == 10.0
         assert mock_input.call_count == 2
+
+def test_create_repayment_uses_the_supplied_date(db, member):
+    create_loan(db, member, "member", 500, "2026-01-10")
+
+    repayment_id = create_repayment(
+        db, 100, [("L001", 100)], date_paid="2026-02-01"
+    )
+
+    date = db.execute(
+        "SELECT date FROM repayments WHERE id = ?", (repayment_id,)
+    ).fetchone()["date"]
+
+    assert date == "2026-02-01"
+
+
+def test_create_repayment_defaults_to_today(db, member):
+    create_loan(db, member, "member", 500, "2026-01-10")
+
+    repayment_id = create_repayment(db, 100, [("L001", 100)])
+
+    date = db.execute(
+        "SELECT date FROM repayments WHERE id = ?", (repayment_id,)
+    ).fetchone()["date"]
+
+    assert date == datetime.now().strftime("%Y-%m-%d")
