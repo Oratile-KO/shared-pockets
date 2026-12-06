@@ -221,13 +221,15 @@ def allocate_repayment(amount, loans):
 
     return allocations
 
-def create_repayment(conn, amount, allocations):
+def create_repayment(conn, amount, allocations, date_paid=None):
     try: 
         if not allocations:
             raise ValueError("Allocations list cannot be empty!")
 
         repayment_id = generate_id(conn, "repayments", "repayment_id", "R")
-        date_paid = datetime.now().strftime("%Y-%m-%d")
+
+        if date_paid is None:
+            date_paid = datetime.now().strftime("%Y-%m-%d")
 
         query = """INSERT INTO repayments(amount, repayment_id, date) VALUES(?, ?, ?)"""
         
