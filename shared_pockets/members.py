@@ -2,6 +2,16 @@ from datetime import datetime
 from shared_pockets.ui import print_separator
 from shared_pockets.db import generate_id
 
+def insert_member(conn, name, date_joined):
+    member_id = generate_id(conn, "members", "member_id", "M")
+
+    cursor = conn.execute("""
+        INSERT INTO members (member_id, name, date_joined)
+        VALUES (?, ?, ?)
+    """, (member_id, name, date_joined))
+
+    return cursor.lastrowid
+
 def add_member(conn):
     while True:
         name = input("Enter member name: ").strip().capitalize()
@@ -12,7 +22,6 @@ def add_member(conn):
         
         else:
             while True:
-                member_id = generate_id(conn, "members", "member_id", "M")
                 date_joined = input("Enter date joined (YYYY-MM-DD): ").strip()
             
                 try:
@@ -23,10 +32,7 @@ def add_member(conn):
                     continue
                 break
 
-        conn.execute("""
-            INSERT INTO members (member_id, name, date_joined)
-            VALUES (?, ?, ?)
-        """, (member_id, name, date_joined))
+        insert_member(conn, name, date_joined)
 
         conn.commit()
         print("Member successfully added!")
