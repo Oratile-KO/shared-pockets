@@ -5,7 +5,7 @@ from shared_pockets.members import (
 
 def test_get_member_db_id_with_valid_member(db, member):
       
-    member_id = 'M001'
+    member_id = 'M002'
 
     returned_member_db_id = fetch_member_db_id(db, member_id)
 
