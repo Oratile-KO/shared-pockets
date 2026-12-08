@@ -269,3 +269,22 @@ The minimum supported version is 3.13 (security fixes until October 2029). Conti
 * CI is what keeps the claim honest: if the code starts using a feature newer than 3.13, the 3.13 jobs fail.
 * Testing only two versions keeps maintenance low. 3.15 can be added to the matrix once it is wanted.
 * The minimum changes only by a deliberate decision, recorded here, and should be revisited before 3.13 reaches end of life.
+
+---
+
+## Continuous integration
+
+**Date:** 08 December 2026
+
+**Status:** Implemented
+
+### Context
+Phase 1 changes the schema, money handling and dates, which are riskier than the refactors so far. Without automatic checks, a break could go unnoticed, and the declared minimum Python version was untested.
+
+### Decision
+A GitHub Actions workflow runs `pytest` on every push to `main` and every pull request into `main`. It runs on Linux and Windows (the seed script replaces files, which behaves differently on Windows), on Python 3.13 and 3.14. Branch protection requires all four jobs to pass before merging.
+
+### Consequences
+* A red check blocks a merge, including when a strict `xfail` test starts passing and its marker has not been removed.
+* Renaming the job or changing the matrix requires updating the required checks in the branch protection rule.
+* Feature-branch pushes get no run until a pull request is opened.
