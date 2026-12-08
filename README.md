@@ -2,6 +2,8 @@
 
 A Python application for managing flexible stokvel contributions, loans, repayments, and year-end member settlements.
 
+[![CI Build and Test](https://github.com/Oratile-KO/shared-pockets/actions/workflows/ci-pipeline.yml/badge.svg?branch=main)](https://github.com/Oratile-KO/shared-pockets/actions/workflows/ci-pipeline.yml)
+
 ## About
 
 This project is being developed as a practical Python learning project based on a real-world family stokvel.
@@ -34,7 +36,7 @@ The project focuses on building a practical financial management system while le
 
 ### Requirements
 
-* Python 3.10 or newer
+* Python 3.13 or newer
 
 ### Setup
 
@@ -76,6 +78,7 @@ shared_pockets/
     loans.py          Loans and external borrowers
     repayments.py     Repayments and FIFO allocation
     settlements.py    Settlement preview
+    seed.py           Fictional Shared Pockets data
 tests/
     conftest.py       Shared fixtures (database, member)
     test_*.py         One test file per module
@@ -179,7 +182,7 @@ Flask web interface, authentication and deployment come after these.
 
 ## Project Status
 
-Active development. Current version: v0.3 (housekeeping: tests reorganised, single database fixture, `connect()` helper and `main()` entry point).
+Active development. Current version: v0.4 (housekeeping: tests reorganised, single database fixture, `connect()` helper and `main()` entry point).
 
 ## Technologies
 

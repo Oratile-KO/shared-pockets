@@ -30,6 +30,8 @@
 - `Get-ChildItem -Recurse -Depth 3 -File | Select-Object FullName` - get folder structure
 - `.\.venv\Scripts\Activate.ps1` - Activate powershell virtual environment
 - `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` - Allow scripts for the current session only
+- `git tag --sort=-version:refname` - List tags with newest versions first
+- `git tag -n` - Shows tag names and their annotation messages.
 
 ## VS Code
 - `Alt+Shift+Up/Down` — duplicate code
