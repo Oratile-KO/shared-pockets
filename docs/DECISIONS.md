@@ -250,3 +250,22 @@ after the script shows what the file contains and asks for confirmation
 * `test_display_settlements_matches_the_documented_figures` is a
   characterisation test of the printed output; update or delete it when
   `display_settlements` is split.
+
+---
+
+## Minimum supported Python version is 3.13
+
+**Date:** 08 December 2026
+
+**Status:** Accepted
+
+### Context
+`pyproject.toml` declared `>=3.10`, but Python 3.10 has reached end of life and 3.11 receives security fixes only until October 2027. The project is developed on Python 3.14. Nothing tested the declared minimum, so the claim could not be trusted.
+
+### Decision
+The minimum supported version is 3.13 (security fixes until October 2029). Continuous integration runs the test suite on 3.13 and 3.14, on both Linux and Windows. The minimum is the same in `pyproject.toml`, the README and the CI matrix.
+
+### Consequences
+* CI is what keeps the claim honest: if the code starts using a feature newer than 3.13, the 3.13 jobs fail.
+* Testing only two versions keeps maintenance low. 3.15 can be added to the matrix once it is wanted.
+* The minimum changes only by a deliberate decision, recorded here, and should be revisited before 3.13 reaches end of life.
