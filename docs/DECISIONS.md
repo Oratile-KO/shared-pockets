@@ -288,3 +288,39 @@ A GitHub Actions workflow runs `pytest` on every push to `main` and every pull r
 * A red check blocks a merge, including when a strict `xfail` test starts passing and its marker has not been removed.
 * Renaming the job or changing the matrix requires updating the required checks in the branch protection rule.
 * Feature-branch pushes get no run until a pull request is opened.
+
+---
+
+## Money is stored and calculated as integer cents
+
+**Date:** 09 December 2026
+
+**Status:** Accepted, implementation in the money-in-cents branch
+
+### Context
+Amounts are currently stored as floats (SQLite REAL). Most money arithmetic happens in SQL (`close_fully_repaid_loans`, `fetch_outstanding_loans`, `display_settlements`), and SQLite has no true decimal type: a DECIMAL column gets NUMERIC affinity, and values are processed as binary floating point. Storing decimal values as text does not help, because SQLite converts text to floating point when summing it.
+
+Experiment (in-memory SQLite database):
+* `SUM` over the values `0.1` and `0.2` gives `0.30000000000000004`.
+* `0.30 - SUM(0.1, 0.2) = 0` is false, which is why a loan repaid in two parts can stay open (the strict `xfail` test).
+* `SUM` over the integers `10` and `20` gives `30`, and `30 - SUM(10, 20) = 0` is true.
+
+### Decision
+All money is stored and calculated as integer cents.
+* Columns are named `amount_cents` (and `_cents` for any other money column), and Python names follow the same rule, so rands and cents cannot be mixed by accident.
+* Amounts are typed and displayed in rands. All conversion happens in one small module with `parse_amount` (text to cents) and `format_amount` (cents to text). Nothing else multiplies or divides by 100.
+* `parse_amount` works on the validated text (the amount format decision) without converting to float: the whole part and the fraction part are separated and combined as integers, with the fraction padded to two digits. `format_amount` uses integer division with remainder and zero-pads the cents.
+* Division (proportional distribution) uses integer arithmetic with a deterministic remainder rule, so the shares always add up to exactly the distributed total. The specific rule is decided in the M4 rounding issue.
+
+Worked examples (each becomes a test):
+* `"10"` is 1000, `"10.5"` is 1050, `"10.05"` is 1005, `"0.29"` is 29, `"R10.50"` is 1050.
+* 1000 cents displays as `R10.00`, and 150000 cents as `R1,500.00`.
+* A R0.30 loan repaid as R0.10 then R0.20: 30 − (10 + 20) = 0, so the loan closes.
+* R100.00 shared equally by three members: 3333, 3333 and 3334 cents, which add up to exactly 10000.
+
+### Consequences
+* Existing SQL keeps its shape and becomes exact, so no money maths has to move into Python.
+* The test database is recreated from the seed (the schema changes before the freeze). The seed's documented figures (R2,250 pool, R3,750 entitlements) must come out identical, which is the check that nothing broke.
+* The shared validator returns cents, and `allocate_repayment` and loan closing compare integers.
+* Display code in every module changes to use `format_amount`.
+* Money-related `xfail` markers are removed as the tests flip to passing.
