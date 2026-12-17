@@ -1,6 +1,15 @@
 import sqlite3
+
 from datetime import datetime
-from shared_pockets.ui import print_separator
+
+from shared_pockets.money import (
+    parse_amount,
+    format_amount
+)
+from shared_pockets.ui import (
+    print_separator,
+    retry_until_valid,
+)
 from shared_pockets.config import BORROWER_CONFIGS
 from shared_pockets.db import generate_id
 from shared_pockets.loans import close_fully_repaid_loans
@@ -150,7 +159,7 @@ def process_repayment(conn, loans):
     
     loan_borrower = loans[0]["name"]
     
-    repayment_amount = ask_repayment_amount(loan_borrower, outstanding_balance)
+    repayment_amount = retry_until_valid(validate_repayment_amount,loan_borrower, outstanding_balance)
     
     allocations = allocate_repayment(repayment_amount, loans)
     
@@ -159,7 +168,6 @@ def process_repayment(conn, loans):
     print("Repayment successfully logged!")
 
 def display_loans_and_calc_balance(loans):
-    
     print(f"{'Loan Id':<10}{'Original':<17}{'Repaid':<19}{'Outstanding':<17}{'Date':<17}")
     print_separator(75)
     
@@ -173,34 +181,24 @@ def display_loans_and_calc_balance(loans):
         outstanding_balance += outstanding_amount
         date_issued = loan["date"]
     
-        print(f"{loan_id:<10}R{original_loan_amount:<17,.2F}R{repaid_amount:<17,.2F}R{outstanding_amount:<17,.2F}{date_issued:<17}")
+        print(f"{loan_id:<10}{format_amount(original_loan_amount):<17}{format_amount(repaid_amount):<17}{format_amount(outstanding_amount):<17}{date_issued:<17}")
 
     return outstanding_balance
 
-def ask_repayment_amount(borrower_name, outstanding_balance):
-    while True:
-        try:
-            repayment_amount = float(input(f"Enter amount {borrower_name} is repaying: ").strip())
-    
-            if repayment_amount <= 0:
-                print("Repayment amount cannot be below R0!, please try again!")
-                continue
-    
-            elif repayment_amount > outstanding_balance:
-                print(f"Repayment amount cannot be higher than R{outstanding_balance:,.2f}, please try again!")
-                continue
+def prompt_repayment_amount(borrower_name):
+    return input(f"Enter the amount {borrower_name} is repaying: ").strip()
 
-            else:
-                break
-            
-        except ValueError:
-            print("Invalid amount entered, please try again!")
-            continue
+def validate_repayment_amount(borrower_name, outstanding_balance_cents):
+    amount_text = prompt_repayment_amount(borrower_name)
+    amount_cents = parse_amount(amount_text)
 
-    return repayment_amount
+    if amount_cents > outstanding_balance_cents:
+        raise ValueError(f"Repayment amount cannot be greater than {format_amount(outstanding_balance_cents)}, please try again!")
 
-def allocate_repayment(amount, loans):
-    remaining_payment = amount
+    return amount_cents
+
+def allocate_repayment(amount_cents, loans):
+    remaining_payment = amount_cents
     allocations = []
     
     for loan in loans:
@@ -221,7 +219,7 @@ def allocate_repayment(amount, loans):
 
     return allocations
 
-def create_repayment(conn, amount, allocations, date_paid=None):
+def create_repayment(conn, amount_cents, allocations, date_paid=None):
     try: 
         if not allocations:
             raise ValueError("Allocations list cannot be empty!")
@@ -233,7 +231,7 @@ def create_repayment(conn, amount, allocations, date_paid=None):
 
         query = """INSERT INTO repayments(amount, repayment_id, date) VALUES(?, ?, ?)"""
         
-        cursor = conn.execute(query, (amount, repayment_id, date_paid))
+        cursor = conn.execute(query, (amount_cents, repayment_id, date_paid))
             
         repayment_db_id = cursor.lastrowid
         
@@ -269,7 +267,7 @@ def view_repayments(conn):
         repayment_id = payment["repayment_id"]
         amount = payment["amount"]
         date_paid = payment["date"]
-        print(f"{repayment_id:<15}{date_paid:<17}R{amount:<17,.2f}")
+        print(f"{repayment_id:<15}{date_paid:<17}{format_amount(amount):<17}")
 
     while True:
         try:
@@ -298,13 +296,13 @@ def view_repayments(conn):
                         repayment_amount = allocations[0]["repayment_amount"]
                         date_paid = allocations[0]["date"]
 
-                        print(f"Repayment: R{repayment_amount:<,.2f} \nDate: {date_paid} \n")
+                        print(f"Repayment: {format_amount(repayment_amount)} \nDate: {date_paid} \n")
 
                         print(f"{'Loan ID':<10}{'Amount'}")
                         for allocation in allocations:
                             loan_id = allocation["loan_id"]
                             amount = allocation["amount"]
-                            print(f"{loan_id:<10}R{amount:<17,.2f}")
+                            print(f"{loan_id:<10}{format_amount(amount):<17}")
                     break
                 break
             if menu_choice == 2:

@@ -1,19 +1,25 @@
 import sqlite3
+
 from dataclasses import dataclass, field
 from datetime import date
+
+from shared_pockets.db import generate_id
+from shared_pockets.config import BORROWER_CONFIGS
 from shared_pockets.ui import (
     print_separator,
     retry_until_valid,
     validate_menu_selection,
 )
-from shared_pockets.db import generate_id
-from shared_pockets.config import BORROWER_CONFIGS
+from shared_pockets.money import (
+    parse_amount,
+    format_amount,
+)
 
 @dataclass
 class LoanDraft:
     borrower_type: str
     name: str
-    amount: float
+    amount: int
     borrower_db_id: int | None = None
     date_issued: date = field(default_factory=date.today)
 
@@ -97,22 +103,10 @@ def create_loan(conn, db_id, borrower_type, amount, date_issued):
 def prompt_loan_amount(name):
     return input(f"Enter the amount {name} would like to borrow: ").strip()
 
-def validate_loan_amount(amount):
-    try:
-        loan_amount = float(amount)
-
-    except ValueError as e:
-        raise ValueError("Invalid input. Please enter a numeric number.") from e
-
-    if loan_amount <= 0:
-        raise ValueError("Loan amount must be greater than R0, please try again!")
-
-    return loan_amount
-
 def ask_loan_amount(name):
     amount = prompt_loan_amount(name)
     
-    return validate_loan_amount(amount)
+    return parse_amount(amount)
 
 def prompt_external_choice():
     return input("Is the external borrower new or existing? \n1. New Borrower \n2. Existing Borrower \n3. Close \n").strip()
@@ -145,7 +139,7 @@ def display_loan_draft_summary(loan):
     print_separator(30)
     print("\tLOAN SUMMARY")
     print_separator(30)
-    print(f"\nBORROWER TYPE:\t{loan.borrower_type} \nBORROWER:\t{loan.name} \nAMOUNT:\t\tR{loan.amount:.2f} \nDATE ISSUED:\t{loan.date_issued:%d %b %Y}\n")
+    print(f"\nBORROWER TYPE:\t{loan.borrower_type} \nBORROWER:\t{loan.name} \nAMOUNT:\t\t{format_amount(loan.amount)} \nDATE ISSUED:\t{loan.date_issued:%d %b %Y}\n")
     print_separator(30)
 
 def prompt_review_choice(loan):
@@ -236,7 +230,7 @@ def display_loan_confirmation(loan_id, confirmed_loan):
     print_separator(30)
     print("\tLOAN SUMMARY")
     print_separator(30)
-    print(f"\nLOAN ID:\t{loan_id} \nBORROWER TYPE:\t{confirmed_loan.borrower_type} \nBORROWER:\t{confirmed_loan.name} \nAMOUNT:\t\tR{confirmed_loan.amount:.2f} \nDATE ISSUED:\t{confirmed_loan.date_issued:%d %b %Y}\n")
+    print(f"\nLOAN ID:\t{loan_id} \nBORROWER TYPE:\t{confirmed_loan.borrower_type} \nBORROWER:\t{confirmed_loan.name} \nAMOUNT:\t\t{format_amount(confirmed_loan.amount)} \nDATE ISSUED:\t{confirmed_loan.date_issued:%d %b %Y}\n")
     print_separator(30)
     print("\nLoan created successfully!\n")
 
@@ -302,7 +296,7 @@ def view_loans(conn):
        amount = row["Amount"]
        date_issued = row["Date"]
        status = row["Status"]
-       print(f"{loan_id:<9}{name:<15}{borrower_type:<12}R{amount:<15,.2f}{date_issued:<15}{status:<6}")
+       print(f"{loan_id:<9}{name:<15}{borrower_type:<12}{format_amount(amount):<15}{date_issued:<15}{status:<6}")
 
 def close_fully_repaid_loans(conn):
     conn.execute("""

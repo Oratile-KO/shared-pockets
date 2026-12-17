@@ -1,4 +1,5 @@
 from shared_pockets.ui import print_separator
+from shared_pockets.money import format_amount
 
 def display_settlements(conn):
     cursor = conn.execute("""
@@ -38,4 +39,4 @@ def display_settlements(conn):
         outstanding_loan = total_loaned - total_repayed
         settlement_amount = max(0, total_contributed - outstanding_loan)
         remaining_debt = max(0, outstanding_loan - total_contributed)
-        print(f"{member_id:<15}{member_name:<17}R{total_contributed:<15,.2f}R{total_loaned:<15,.2f}R{total_repayed:<15,.2f}R{outstanding_loan:<18,.2f}R{settlement_amount:<15,.2f}R{remaining_debt:<18,.2f}")
+        print(f"{member_id:<15}{member_name:<17}{format_amount(total_contributed):<15}{format_amount(total_loaned):<15}{format_amount(total_repayed):<15}{format_amount(outstanding_loan):<18}{format_amount(settlement_amount):<15}{format_amount(remaining_debt):<18}")
