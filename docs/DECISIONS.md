@@ -336,3 +336,25 @@ Worked examples (each becomes a test):
 * Negative cent values format with the sign before the currency symbol (`-R10.50`), because reconciliation differences in M3 can be negative.
 * `format_amount` output includes grouping commas from R1,000, so it is not parseable by `parse_amount` (see the amount format entry).
 * Passing the wrong type (a non-string to `parse_amount`, a non-integer or a `bool` to `format_amount`) is a programming error, not bad user input, so it raises `TypeError` and fails loudly. `ValueError` is reserved for bad user input, in line with the ValueError policy.
+
+---
+
+## Maximum amount for a single entry is R1,000,000
+
+**Date:** 17 December 2026
+**Status:** Implemented
+
+### Context
+The amount format decision (03 December 2026) fixed what a valid amount looks like, but not how large it may be. Without a limit, a typing slip such as an extra zero is accepted silently, and very large values cause technical problems: `Decimal` arithmetic rounds to 28 significant digits by default, and SQLite integers are 64-bit, so a value that is too large raises an error on insert. The stokvel's members do not make transactions anywhere near this size.
+
+### Decision
+A single typed amount (contribution, loan, repayment, and later fees) may not exceed R1,000,000 (`MAX_AMOUNT = 1_000_000` in `money.py`).
+* The limit applies to one typed amount, not to totals. Pools, balances and sums are not capped.
+* The amount pattern also allows at most seven whole digits, as a first coarse check. The constant is the real limit, and the two must be changed together if the limit is ever raised.
+* An amount above the limit is rejected with a message that states the limit.
+* An amount exactly at the limit is accepted, and one cent above it is rejected. Both are tested.
+
+### Consequences
+* R1,000,000 is 100,000,000 cents, far inside SQLite's 64-bit integer range, so stored amounts and their sums cannot overflow in practice.
+* `Decimal` multiplication stays exact for every accepted amount.
+* A genuine amount above the limit cannot be entered. If the group's activity ever grows to that scale, raising the limit is a deliberate change: update the constant and the pattern, update the boundary tests, and add a dated note here.
