@@ -219,6 +219,12 @@ Rejecting thousands separators and decimal commas is deliberate: a silently wron
 * Displayed amounts use grouping commas (for example R1,500.00) but typed amounts cannot, so a person copying a displayed amount back in will see an error. Accepting strictly formatted grouping commas (groups of exactly three digits) may be reconsidered in M1, because that form is unambiguous.
 * The text-based check feeds the Phase 1 decision between integer cents and `Decimal`, since parsing the string is where the two-decimal rule is enforced.
 
+**Update, 17 December 2026:**
+* Grouping commas are decided: input rejects them, while `format_amount` displays them from R1,000 (for example R1,500.00). The earlier consequence that grouping commas "may be reconsidered in M1" no longer applies. The mismatch is documented by tests (`test_format_amount_output_with_commas_is_not_parseable`); if grouping commas are ever accepted, those tests and the round-trip tests are the ones to change.
+* Leading zeros are accepted ("007" is R7.00) and count towards the seven-digit limit ("00000001" is rejected).
+* `parse_amount` does not strip whitespace. Prompts strip before calling it, and unstripped input is rejected rather than silently accepted.
+* The format error message must state that commas and spaces inside the number are not accepted, with an example, for instance: "Please enter an amount using digits and up to two decimals, with no commas or spaces inside the number, e.g. 1500 or R1500.50."
+
 ---
 
 ## Seed script for the development database
@@ -324,3 +330,9 @@ Worked examples (each becomes a test):
 * The shared validator returns cents, and `allocate_repayment` and loan closing compare integers.
 * Display code in every module changes to use `format_amount`.
 * Money-related `xfail` markers are removed as the tests flip to passing.
+
+**Update, 17 December 2026:**
+* Implemented in `shared_pockets/money.py`. `parse_amount` converts through `Decimal` built from text that has already passed the format check, so no float is involved. The result is exact because at most seven whole digits and two decimals is far inside `Decimal`'s default 28-digit precision.
+* Negative cent values format with the sign before the currency symbol (`-R10.50`), because reconciliation differences in M3 can be negative.
+* `format_amount` output includes grouping commas from R1,000, so it is not parseable by `parse_amount` (see the amount format entry).
+* Passing the wrong type (a non-string to `parse_amount`, a non-integer or a `bool` to `format_amount`) is a programming error, not bad user input, so it raises `TypeError` and fails loudly. `ValueError` is reserved for bad user input, in line with the ValueError policy.
