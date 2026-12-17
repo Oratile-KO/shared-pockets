@@ -1,23 +1,22 @@
 import re, decimal
 
 MAX_AMOUNT = 1_000_000
-AMOUNT_PATTERN = r"(R ?)?[0-9]{1,7}([.][0-9]{1,2})?"
+AMOUNT_PATTERN = r"(R ?)?([0-9]{1,7}([.][0-9]{1,2})?)"
 
-def validate_amount_text(amount_text):
+def extract_amount_digits(amount_text):
     if not isinstance(amount_text, str):
         raise ValueError("Amount must be entered as text.")
 
-    if not re.fullmatch(AMOUNT_PATTERN, amount_text, re.I):
+    match = re.fullmatch(AMOUNT_PATTERN, amount_text, re.I)
+
+    if not match:
         raise ValueError("Please enter a valid amount, e.g. 19.99 or R 19.99.")
 
-    return re.sub(r"^R ?", "", amount_text, flags=re.I)
+    return match.group(2)
 
-def convert_to_decimal(amount_clean):
-    return decimal.Decimal(amount_clean)
-    
 def parse_amount(amount_text):
-    amount_clean = validate_amount_text(amount_text)
-    amount_decimal = convert_to_decimal(amount_clean)
+    amount_clean = extract_amount_digits(amount_text)
+    amount_decimal = decimal.Decimal(amount_clean)
 
     if amount_decimal <= 0:
         raise ValueError("Amount must be greater than R0.00")
