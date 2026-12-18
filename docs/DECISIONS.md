@@ -358,3 +358,34 @@ A single typed amount (contribution, loan, repayment, and later fees) may not ex
 * R1,000,000 is 100,000,000 cents, far inside SQLite's 64-bit integer range, so stored amounts and their sums cannot overflow in practice.
 * `Decimal` multiplication stays exact for every accepted amount.
 * A genuine amount above the limit cannot be entered. If the group's activity ever grows to that scale, raising the limit is a deliberate change: update the constant and the pattern, update the boundary tests, and add a dated note here.
+
+---
+
+## Over-allocation of a loan is rejected
+
+**Date:** 18 December 2026
+
+**Status:** Accepted, not yet implemented (schema review)
+
+### Context
+A repayment allocation may exceed the outstanding balance of the loan it targets. The UI path prevents this: `validate_repayment_amount` rejects an amount above the total outstanding, and `allocate_repayment` caps each allocation at that loan's outstanding. The direct-call path through `create_repayment` does not check, so a caller can write an allocation larger than the loan.
+
+The failure mode is silent. With the current queries, a loan whose allocations exceed its amount has outstanding `< 0`: `close_fully_repaid_loans` compares `= 0` and leaves the loan `open`, while `fetch_outstanding_loans` and `fetch_borrowers_with_outstanding_loans` filter with `HAVING ... > 0` and hide it. The loan is then `status='open'` but invisible to the repayment menus. If the same borrower takes another loan, the negative outstanding offsets the new loan in any balance calculation that does not go through the `HAVING` filter.
+
+The bug predates the float-to-integer refactor (with floats the same `≠ 0` comparison hides the loan), so it is a behaviour change, not a storage change, and is kept out of the money-in-cents branch. `test_repayment_stored_as_integer` had over-allocation baked into its fixture (a 10000-cent loan repaid by a 10050-cent allocation), which is how the gap surfaced.
+
+### Decision
+Over-allocation is rejected in `create_repayment` with `ValueError`, alongside the existing empty-allocations check:
+* the sum of the allocations must equal `amount_cents`,
+* every allocation amount must be greater than zero,
+* no allocation may exceed the target loan's current outstanding balance,
+* every `loan_id` in the allocations must exist.
+
+A schema-level `TRIGGER` that rejects the same conditions is added in the schema review as defence in depth, since a SQL `CHECK` constraint cannot express "sum of allocations ≤ loan amount". Both are tracked in the schema-review issue.
+
+### Consequences
+* `test_repayment_stored_as_integer` must be corrected to use a loan that is not over-allocated (loan `20000` or repayment `10000`) so the test checks storage type, not allocation invariants. This edit is in the money-in-cents branch; the guard itself is not.
+* `allocate_repayment` breaks out of its loop with `remaining_payment > 0` if `amount_cents` exceeds the total outstanding, dropping the remainder silently. Worth a one-line `ValueError` once a direct caller exists; the UI path cannot reach it.
+* A race between two concurrent `create_repayment` calls both reading a loan as outstanding is not covered by the guard. Not reachable in the current single-process menu loop, but relevant if a web interface is added (the `LoanDraft` decision anticipates one). The SQLite write lock serialises the commits but not the reads.
+* A regression test for each rejection case is added with the guard. A `xfail(strict=True)` test documents the current acceptance until the guard lands, per the "Test conventions" decision.
+* If a deliberate overpayment is ever accepted (a prepayment credit), `close_fully_repaid_loans` should compare `<= 0` rather than `= 0`. Not decided here; the guard makes the question moot until then.
