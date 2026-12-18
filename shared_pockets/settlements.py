@@ -7,17 +7,17 @@ def display_settlements(conn):
                     members.member_id as "member_id", 
                     members.name as "name", 
                     (
-                        SELECT COALESCE(SUM(amount), 0)
+                        SELECT COALESCE(SUM(amount_cents), 0)
                         FROM contributions
                         WHERE members.id = contributions.member_id
                     ) AS total_contributions,
                     (
-                        SELECT COALESCE(SUM(amount), 0)
+                        SELECT COALESCE(SUM(amount_cents), 0)
                         FROM loans
                         WHERE members.id = loans.member_id
                     ) as total_loans,
                     (
-                        SELECT COALESCE(SUM(repayment_allocations.amount), 0)
+                        SELECT COALESCE(SUM(repayment_allocations.amount_cents), 0)
                         FROM repayment_allocations
                         JOIN loans
                             ON loans.id = repayment_allocations.loan_id
