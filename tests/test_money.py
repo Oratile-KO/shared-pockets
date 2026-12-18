@@ -107,7 +107,7 @@ def test_parse_amount_rejects(text):
     [None, 10, 10.50, [], {}, decimal.Decimal("10"), True, False],
 )
 def test_parse_amount_rejects_non_string(bad):
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         parse_amount(bad)
 
 
@@ -160,15 +160,24 @@ def test_trailing_newline_rejected():
 def test_format_amount(cents, expected):
     assert format_amount(cents) == expected
 
-@pytest.mark.parametrize("bad", [True, False, "100", 10.5, None, decimal.Decimal("100")])
+@pytest.mark.parametrize(
+        "bad", 
+        [True, False, "100", 10.5, None, decimal.Decimal("100")]
+)
 def test_format_amount_rejects_non_int(bad):
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         format_amount(bad)
 
+@pytest.mark.parametrize(
+        "text",
+        ["1,000", "1 000", "R1,500.00"]
+)
+def test_format_error_explains_separators(text):
+    with pytest.raises(ValueError, match="no commas or spaces"):
+        parse_amount(text)
 # ---------------------------------------------------------------------------
 # Round trip: format_amount(parse_amount(x)) must re-parse to the same cents
 # ---------------------------------------------------------------------------
-
 ROUND_TRIP_BELOW_THRESHOLD = [
     "10.50", "10.5", "0.29", "0.01", "10",
     "R 10.50", "R 10", "999.99",

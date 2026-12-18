@@ -2,15 +2,19 @@ import re, decimal
 
 MAX_AMOUNT = 1_000_000
 AMOUNT_PATTERN = r"(R ?)?([0-9]{1,7}([.][0-9]{1,2})?)"
+FORMAT_HINT = (
+    "Please enter an amount using digits and up to two decimals, "
+    "with no commas or spaces inside the number, e.g. 1500 or R1500.50."
+)
 
 def extract_amount_digits(amount_text):
     if not isinstance(amount_text, str):
-        raise ValueError("Amount must be entered as text.")
+        raise TypeError("Amount must be entered as text.")
 
     match = re.fullmatch(AMOUNT_PATTERN, amount_text, re.I)
 
     if not match:
-        raise ValueError("Please enter a valid amount, e.g. 19.99 or R 19.99.")
+        raise ValueError(FORMAT_HINT)
 
     return match.group(2)
 
@@ -28,7 +32,7 @@ def parse_amount(amount_text):
 
 def format_amount(amount_cents):
     if isinstance(amount_cents, bool) or not isinstance(amount_cents, int):
-        raise ValueError("Amount must be an integer representing cents.")
+        raise TypeError("Amount must be an integer representing cents.")
 
     sign = "-" if amount_cents < 0 else ""
     rand, cents = divmod(abs(amount_cents), 100)
