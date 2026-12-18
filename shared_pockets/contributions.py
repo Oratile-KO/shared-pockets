@@ -23,10 +23,10 @@ def insert_contribution(conn, member_db_id, contribution_amount, contribution_da
 
 def ask_contribution_amount():
     while True:
-        amount_cents = input("Enter amount member is contributing: ").strip()
+        amount_text = input("Enter amount member is contributing: ").strip()
 
         try:
-            contribution_amount = parse_amount(amount_cents)
+            contribution_amount = parse_amount(amount_text)
             break
 
         except ValueError as e:

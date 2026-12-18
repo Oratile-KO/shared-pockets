@@ -104,9 +104,9 @@ def prompt_loan_amount(name):
     return input(f"Enter the amount {name} would like to borrow: ").strip()
 
 def ask_loan_amount(name):
-    amount_cents = prompt_loan_amount(name)
+    amount_text = prompt_loan_amount(name)
     
-    return parse_amount(amount_cents)
+    return parse_amount(amount_text)
 
 def prompt_external_choice():
     return input("Is the external borrower new or existing? \n1. New Borrower \n2. Existing Borrower \n3. Close \n").strip()
@@ -157,9 +157,9 @@ def draft_loan_for_existing_borrower(conn, borrower_choice):
 
     borrower_type = config["borrower_type"]
 
-    amount_cents = retry_until_valid(ask_loan_amount, borrower["name"])
+    amount_text = retry_until_valid(ask_loan_amount, borrower["name"])
 
-    return LoanDraft(borrower_type, borrower["name"], amount_cents, borrower_db_id)
+    return LoanDraft(borrower_type, borrower["name"], amount_text, borrower_db_id)
 
 def draft_loan_for_external_borrower(conn, borrower_choice):
     config = BORROWER_CONFIGS[borrower_choice]
@@ -178,9 +178,9 @@ def draft_loan_for_external_borrower(conn, borrower_choice):
         elif external_choice == 1:
             first_time_external_borrower_name = retry_until_valid(ask_new_borrower_name)
 
-            amount_cents = retry_until_valid(ask_loan_amount, first_time_external_borrower_name)
+            amount_text = retry_until_valid(ask_loan_amount, first_time_external_borrower_name)
 
-            return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount_cents)
+            return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount_text)
 
         else:
            return draft_loan_for_existing_borrower(conn, borrower_choice)
