@@ -11,7 +11,7 @@ from shared_pockets.money import (
 def insert_contribution(conn, member_db_id, contribution_amount, contribution_date):
     try:
         conn.execute("""
-            INSERT INTO contributions (member_id, amount, date)
+            INSERT INTO contributions (member_id, amount_cents, date)
             VALUES (?, ?, ?)
             """, (member_db_id, contribution_amount, contribution_date))
 
@@ -23,10 +23,10 @@ def insert_contribution(conn, member_db_id, contribution_amount, contribution_da
 
 def ask_contribution_amount():
     while True:
-        amount = input("Enter amount member is contributing: ").strip()
+        amount_cents = input("Enter amount member is contributing: ").strip()
 
         try:
-            contribution_amount = parse_amount(amount)
+            contribution_amount = parse_amount(amount_cents)
             break
 
         except ValueError as e:
@@ -49,7 +49,7 @@ def add_contribution(conn):
 
 def view_contributions(conn):
     cursor = conn.execute("""
-            SELECT members.member_id, members.name, contributions.amount, contributions.date
+            SELECT members.member_id, members.name, contributions.amount_cents, contributions.date
             FROM members
             INNER JOIN contributions
                 ON members.id = contributions.member_id;
@@ -60,10 +60,10 @@ def view_contributions(conn):
     for row in cursor:
         member_id = row[0]
         name = row[1]
-        amount = row[2]
+        amount_cents = row[2]
         date_paid = row[3]
 
-        print(f"{member_id:<12}{name:<15}{format_amount(amount):<12}{date_paid:<12}")
+        print(f"{member_id:<12}{name:<15}{format_amount(amount_cents):<13}{date_paid:<12}")
 
 def display_member_total(conn):
     member_id = input("Enter Member ID: ").strip().capitalize()
@@ -73,7 +73,7 @@ def display_member_total(conn):
         return
     
     cursor = conn.execute("""
-                SELECT members.member_id, members.name, SUM(contributions.amount) as member_total 
+                SELECT members.member_id, members.name, SUM(contributions.amount_cents) as member_total 
                 FROM members
                 LEFT JOIN contributions
 	                ON members.id = contributions.member_id
@@ -93,7 +93,7 @@ def display_member_total(conn):
         print(f"The total for {result[1]} is {format_amount(result[2])}")
 
 def display_group_total(conn):
-    cursor = conn.execute("SELECT SUM(amount) FROM contributions")
+    cursor = conn.execute("SELECT SUM(amount_cents) FROM contributions")
 
     result = cursor.fetchone()
 

@@ -19,7 +19,7 @@ from shared_pockets.money import (
 class LoanDraft:
     borrower_type: str
     name: str
-    amount: int
+    amount_cents: int
     borrower_db_id: int | None = None
     date_issued: date = field(default_factory=date.today)
 
@@ -78,7 +78,7 @@ def ask_borrower_record(conn, borrower_config):
 
     return borrower_record
 
-def create_loan(conn, db_id, borrower_type, amount, date_issued):
+def create_loan(conn, db_id, borrower_type, amount_cents, date_issued):
     loan_id = generate_id(conn, "loans", "loan_id", "L")
 
     status = "open"
@@ -94,9 +94,9 @@ def create_loan(conn, db_id, borrower_type, amount, date_issued):
     else:
         raise ValueError("Invalid Borrower Type")
 
-    query = """INSERT INTO loans(member_id, borrower_id, borrower_type, amount, loan_id, date_issued, status) VALUES( ?, ?, ?, ?, ? , ?, ?)"""
+    query = """INSERT INTO loans(member_id, borrower_id, borrower_type, amount_cents, loan_id, date_issued, status) VALUES( ?, ?, ?, ?, ? , ?, ?)"""
 
-    conn.execute(query, (member_id, borrower_id, borrower_type, amount, loan_id, date_issued, status))
+    conn.execute(query, (member_id, borrower_id, borrower_type, amount_cents, loan_id, date_issued, status))
 
     return loan_id
 
@@ -104,9 +104,9 @@ def prompt_loan_amount(name):
     return input(f"Enter the amount {name} would like to borrow: ").strip()
 
 def ask_loan_amount(name):
-    amount = prompt_loan_amount(name)
+    amount_cents = prompt_loan_amount(name)
     
-    return parse_amount(amount)
+    return parse_amount(amount_cents)
 
 def prompt_external_choice():
     return input("Is the external borrower new or existing? \n1. New Borrower \n2. Existing Borrower \n3. Close \n").strip()
@@ -139,7 +139,7 @@ def display_loan_draft_summary(loan):
     print_separator(30)
     print("\tLOAN SUMMARY")
     print_separator(30)
-    print(f"\nBORROWER TYPE:\t{loan.borrower_type} \nBORROWER:\t{loan.name} \nAMOUNT:\t\t{format_amount(loan.amount)} \nDATE ISSUED:\t{loan.date_issued:%d %b %Y}\n")
+    print(f"\nBORROWER TYPE:\t{loan.borrower_type} \nBORROWER:\t{loan.name} \nAMOUNT:\t\t{format_amount(loan.amount_cents)} \nDATE ISSUED:\t{loan.date_issued:%d %b %Y}\n")
     print_separator(30)
 
 def prompt_review_choice(loan):
@@ -157,9 +157,9 @@ def draft_loan_for_existing_borrower(conn, borrower_choice):
 
     borrower_type = config["borrower_type"]
 
-    amount = retry_until_valid(ask_loan_amount, borrower["name"])
+    amount_cents = retry_until_valid(ask_loan_amount, borrower["name"])
 
-    return LoanDraft(borrower_type, borrower["name"], amount, borrower_db_id)
+    return LoanDraft(borrower_type, borrower["name"], amount_cents, borrower_db_id)
 
 def draft_loan_for_external_borrower(conn, borrower_choice):
     config = BORROWER_CONFIGS[borrower_choice]
@@ -178,9 +178,9 @@ def draft_loan_for_external_borrower(conn, borrower_choice):
         elif external_choice == 1:
             first_time_external_borrower_name = retry_until_valid(ask_new_borrower_name)
 
-            amount = retry_until_valid(ask_loan_amount, first_time_external_borrower_name)
+            amount_cents = retry_until_valid(ask_loan_amount, first_time_external_borrower_name)
 
-            return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount)
+            return LoanDraft(config["borrower_type"], first_time_external_borrower_name, amount_cents)
 
         else:
            return draft_loan_for_existing_borrower(conn, borrower_choice)
@@ -199,7 +199,7 @@ def edit_draft_borrower(conn, loan_draft, borrower_choice):
         loan_draft.borrower_db_id = borrower["db_id"]
 
 def edit_draft_amount(loan_draft):
-    loan_draft.amount = retry_until_valid(ask_loan_amount, loan_draft.name)
+    loan_draft.amount_cents = retry_until_valid(ask_loan_amount, loan_draft.name)
 
 def review_loan_draft(conn, loan_draft, borrower_choice):
     while True:
@@ -230,7 +230,7 @@ def display_loan_confirmation(loan_id, confirmed_loan):
     print_separator(30)
     print("\tLOAN SUMMARY")
     print_separator(30)
-    print(f"\nLOAN ID:\t{loan_id} \nBORROWER TYPE:\t{confirmed_loan.borrower_type} \nBORROWER:\t{confirmed_loan.name} \nAMOUNT:\t\t{format_amount(confirmed_loan.amount)} \nDATE ISSUED:\t{confirmed_loan.date_issued:%d %b %Y}\n")
+    print(f"\nLOAN ID:\t{loan_id} \nBORROWER TYPE:\t{confirmed_loan.borrower_type} \nBORROWER:\t{confirmed_loan.name} \nAMOUNT:\t\t{format_amount(confirmed_loan.amount_cents)} \nDATE ISSUED:\t{confirmed_loan.date_issued:%d %b %Y}\n")
     print_separator(30)
     print("\nLoan created successfully!\n")
 
@@ -259,10 +259,10 @@ def add_loan(conn):
             try:
                 borrower_db_id = get_or_create_borrower_db_id(conn, confirmed_loan)
                 borrower_type = confirmed_loan.borrower_type
-                amount = confirmed_loan.amount
+                amount_cents = confirmed_loan.amount_cents
                 date_issued = confirmed_loan.date_issued
 
-                loan_id = create_loan(conn, borrower_db_id, borrower_type, amount, date_issued)
+                loan_id = create_loan(conn, borrower_db_id, borrower_type, amount_cents, date_issued)
                 conn.commit()
                 display_loan_confirmation(loan_id, confirmed_loan)
 
@@ -280,7 +280,7 @@ def view_loans(conn):
                         WHEN loans.borrower_type = 'member' THEN members.name
                         ELSE borrowers.name
                     END AS "Borrower", 
-                loans.borrower_type as "Type", loans.amount as "Amount", loans.date_issued as "Date", loans.status as "Status"
+                loans.borrower_type as "Type", loans.amount_cents as "Amount", loans.date_issued as "Date", loans.status as "Status"
                 FROM loans
                 LEFT JOIN members
                     ON loans.member_id = members.id
@@ -293,18 +293,18 @@ def view_loans(conn):
        loan_id = row["Loan ID"]
        name = row["Borrower"]
        borrower_type = row["Type"]
-       amount = row["Amount"]
+       amount_cents = row["Amount"]
        date_issued = row["Date"]
        status = row["Status"]
-       print(f"{loan_id:<9}{name:<15}{borrower_type:<12}{format_amount(amount):<15}{date_issued:<15}{status:<6}")
+       print(f"{loan_id:<9}{name:<15}{borrower_type:<12}{format_amount(amount_cents):<16}{date_issued:<15}{status:<6}")
 
 def close_fully_repaid_loans(conn):
     conn.execute("""
                 UPDATE loans
                 SET status = 'closed'
-                WHERE amount - COALESCE(
+                WHERE amount_cents - COALESCE(
                 (
-                    SELECT SUM(repayment_allocations.amount)
+                    SELECT SUM(repayment_allocations.amount_cents)
                     FROM repayment_allocations
                     WHERE repayment_allocations.loan_id = loans.id
                     ),

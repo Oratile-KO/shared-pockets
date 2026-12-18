@@ -95,8 +95,8 @@ def fetch_borrowers_with_outstanding_loans(conn, table_name, singular_name):
                             LEFT JOIN repayment_allocations
                                 on loans.id = repayment_allocations.loan_id
                             WHERE loans.{singular_name}_id = {table_name}.id
-                            GROUP BY loans.id, loans.amount
-                            HAVING loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) > 0
+                            GROUP BY loans.id, loans.amount_cents
+                            HAVING loans.amount_cents - COALESCE(SUM(repayment_allocations.amount_cents), 0) > 0
                             )"""
 
     outstanding_loans = conn.execute(query).fetchall()
@@ -139,15 +139,15 @@ def require_outstanding_loans(conn, borrower_config, borrower_id):
     return borrower_outstanding_loans
 
 def fetch_outstanding_loans(conn, table_name, singular_name, borrower_id):
-    query = f"""SELECT loans.loan_id AS 'loan_id', loans.amount AS 'original', COALESCE((SUM(repayment_allocations.amount)), 0) AS 'repaid', loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) AS 'outstanding', loans.date_issued as 'date', {table_name}.id as 'db_id', {table_name}.name as 'name'
+    query = f"""SELECT loans.loan_id AS 'loan_id', loans.amount_cents AS 'original', COALESCE((SUM(repayment_allocations.amount_cents)), 0) AS 'repaid', loans.amount_cents - COALESCE(SUM(repayment_allocations.amount_cents), 0) AS 'outstanding', loans.date_issued as 'date', {table_name}.id as 'db_id', {table_name}.name as 'name'
                 FROM loans
                 JOIN {table_name}    
                     ON loans.{singular_name}_id = {table_name}.id
                 LEFT JOIN repayment_allocations
                     ON loans.id = repayment_allocations.loan_id	
                 WHERE {table_name}.{singular_name}_id = ?
-                GROUP BY loans.id, loans.loan_id, loans.amount, loans.date_issued
-                HAVING loans.amount - COALESCE(SUM(repayment_allocations.amount), 0) > 0
+                GROUP BY loans.id, loans.loan_id, loans.amount_cents, loans.date_issued
+                HAVING loans.amount_cents - COALESCE(SUM(repayment_allocations.amount_cents), 0) > 0
                 ORDER BY loans.date_issued ASC, loans.id ASC"""
 
     borrower_outstanding_loans = conn.execute(query, (borrower_id,)).fetchall()
@@ -229,7 +229,7 @@ def create_repayment(conn, amount_cents, allocations, date_paid=None):
         if date_paid is None:
             date_paid = datetime.now().strftime("%Y-%m-%d")
 
-        query = """INSERT INTO repayments(amount, repayment_id, date) VALUES(?, ?, ?)"""
+        query = """INSERT INTO repayments(amount_cents, repayment_id, date) VALUES(?, ?, ?)"""
         
         cursor = conn.execute(query, (amount_cents, repayment_id, date_paid))
             
@@ -244,7 +244,7 @@ def create_repayment(conn, amount_cents, allocations, date_paid=None):
             loan = cursor.fetchone()
             loan_db_id = loan["db_id"]
 
-            query = """ INSERT INTO repayment_allocations(repayment_id, loan_id, amount) VALUES(?, ?, ?) """
+            query = """ INSERT INTO repayment_allocations(repayment_id, loan_id, amount_cents) VALUES(?, ?, ?) """
             conn.execute(query, (repayment_db_id, loan_db_id, allocation_repaid_amount))
         
         close_fully_repaid_loans(conn)
@@ -258,16 +258,16 @@ def create_repayment(conn, amount_cents, allocations, date_paid=None):
 
 def view_repayments(conn):
     cursor = conn.execute("""
-                    SELECT repayment_id as "repayment_id", amount as "amount", date as "date"
+                    SELECT repayment_id as "repayment_id", amount_cents as "amount", date as "date"
                     FROM repayments
                 """)
     repayments = cursor.fetchall()
     print(f"{'Repayment ID':<15}{'Date':<17}{'Amount'}")
     for payment in repayments:
         repayment_id = payment["repayment_id"]
-        amount = payment["amount"]
+        amount_cents = payment["amount"]
         date_paid = payment["date"]
-        print(f"{repayment_id:<15}{date_paid:<17}{format_amount(amount):<17}")
+        print(f"{repayment_id:<15}{date_paid:<17}{format_amount(amount_cents):<17}")
 
     while True:
         try:
@@ -278,7 +278,7 @@ def view_repayments(conn):
                     selected_id = input("Enter the Repayment ID: ").strip().capitalize()
 
                     cursor = conn.execute("""
-                            SELECT loans.loan_id as "loan_id", repayment_allocations.amount as "amount", repayments.repayment_id as "repayment_id", repayments.amount as "repayment_amount", repayments.date as "date"
+                            SELECT loans.loan_id as "loan_id", repayment_allocations.amount_cents as "amount", repayments.repayment_id as "repayment_id", repayments.amount_cents as "repayment_amount", repayments.date as "date"
                             FROM repayment_allocations
                             JOIN loans
                                 ON repayment_allocations.loan_id = loans.id
@@ -301,8 +301,8 @@ def view_repayments(conn):
                         print(f"{'Loan ID':<10}{'Amount'}")
                         for allocation in allocations:
                             loan_id = allocation["loan_id"]
-                            amount = allocation["amount"]
-                            print(f"{loan_id:<10}{format_amount(amount):<17}")
+                            amount_cents = allocation["amount"]
+                            print(f"{loan_id:<10}{format_amount(amount_cents):<17}")
                     break
                 break
             if menu_choice == 2:
