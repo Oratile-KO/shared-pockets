@@ -46,16 +46,16 @@ def test_seed_creates_the_expected_rows(seeded):
     assert actual == expected
 
 def test_available_pool_matches_the_documented_figures(seeded):
-    contributions = scalar(seeded, "SELECT SUM(amount) FROM contributions")
-    loans = scalar(seeded, "SELECT SUM(amount) FROM loans")
-    repayments = scalar(seeded, "SELECT SUM(amount) FROM repayments")
+    contributions = scalar(seeded, "SELECT SUM(amount_cents) FROM contributions")
+    loans = scalar(seeded, "SELECT SUM(amount_cents) FROM loans")
+    repayments = scalar(seeded, "SELECT SUM(amount_cents) FROM repayments")
 
     assert (contributions, loans, repayments) == (405000, 490000, 310000)
     assert contributions - loans + repayments == 225000
 
 def test_loan_statuses_tell_the_whole_story(seeded):
     rows = seeded.execute("""
-        SELECT COALESCE(members.name, borrowers.name), loans.amount, loans.status
+        SELECT COALESCE(members.name, borrowers.name), loans.amount_cents, loans.status
         FROM loans
         LEFT JOIN members ON loans.member_id = members.id
         LEFT JOIN borrowers ON loans.borrower_id = borrowers.id
@@ -93,11 +93,11 @@ def test_outstanding_loans_after_fifo_allocation(seeded, name, expected):
 
 def test_one_repayment_can_span_two_loans(seeded):
     rows = seeded.execute("""
-        SELECT loans.amount, repayment_allocations.amount
+        SELECT loans.amount_cents, repayment_allocations.amount_cents
         FROM repayment_allocations
         JOIN repayments ON repayment_allocations.repayment_id = repayments.id
         JOIN loans ON repayment_allocations.loan_id = loans.id
-        WHERE repayments.amount = 120000
+        WHERE repayments.amount_cents = 120000
         ORDER BY loans.id
     """).fetchall()
 
@@ -216,7 +216,7 @@ def test_seed_stores_monetary_amounts_as_integers(seeded):
         types = [
                     row[0]
                     for row in seeded.execute(
-                        f"SELECT DISTINCT typeof(amount) FROM {table}"
+                        f"SELECT DISTINCT typeof(amount_cents) FROM {table}"
                     ).fetchall()
                 ]
 

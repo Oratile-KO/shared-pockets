@@ -104,25 +104,24 @@ def test_non_numeric_input_then_valid_repayment():
 
     assert mock_input.call_count == 2
 
-def test_repayment_below_zero_point_one_then_valid_repayment():
-    with patch('builtins.input', side_effect=["0.0", "200"]) as mock_input:
-        assert retry_until_valid(validate_repayment_amount,"John", 50000) == 20000 #The minimum repayment amount is R0.1
-
-    assert mock_input.call_count == 2
-
-def test_repayment_above_outstanding_balance_then_valid_repayment():
+def test_repayment_above_outstanding_balance_then_valid_repayment ():
     with patch('builtins.input', side_effect=["600", "400"]) as mock_input:
         assert retry_until_valid(validate_repayment_amount,"John", 50000) == 40000
 
     assert mock_input.call_count == 2
+
+def test_repayment_one_cent_above_balance_is_rejected():
+    with patch('builtins.input', return_value="500.01"):
+        with pytest.raises(ValueError):
+            validate_repayment_amount("John", 50000)
 
 def test_repayment_equal_to_outstanding_balance():
     with patch('builtins.input', return_value="500"):
         assert validate_repayment_amount("John", 50000) == 50000
 
 def test_repayment_greater_than_zero():
-    with patch('builtins.input', return_value="0.10"):
-        assert validate_repayment_amount("John", 50000) == 10
+    with patch('builtins.input', return_value="0.01"):
+        assert validate_repayment_amount("John", 50000) == 1
 
 def test_repayment_of_0_50_is_valid():
     with patch('builtins.input', return_value="0.50"):
@@ -142,9 +141,9 @@ def test_create_repayment_records_payment_and_allocation(db, member):
     cursor = db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, member_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
-        VALUES('L001', 'member', ?, 2000, '2026-08-18', 'open')
+        VALUES('L001', 'member', ?, 200000, '2026-08-18', 'open')
     """, (member,))
 
     member_loan_db_id = cursor.lastrowid
@@ -155,42 +154,42 @@ def test_create_repayment_records_payment_and_allocation(db, member):
     repayment_db_id = create_repayment(db, repayment_amount, allocations)
 
     repayment = db.execute("""
-        SELECT id, amount
+        SELECT id, amount_cents
         FROM repayments
         WHERE id = ?
     """, (repayment_db_id,)).fetchone()
 
     repayment_allocations = db.execute("""
-        SELECT repayment_id, loan_id, amount
+        SELECT repayment_id, loan_id, amount_cents
         FROM repayment_allocations
         WHERE repayment_id = ?
     """, (repayment_db_id,)).fetchone()
 
     assert repayment is not None
-    assert repayment['amount'] == repayment_amount
+    assert repayment['amount_cents'] == repayment_amount
 
     assert repayment_allocations is not None
     assert repayment_allocations['repayment_id'] == repayment_db_id
     assert repayment_allocations['loan_id'] == member_loan_db_id
-    assert repayment_allocations['amount'] == repayment_amount
+    assert repayment_allocations['amount_cents'] == repayment_amount
 
 def test_invalid_repayment_rollback(db, member):
 
     db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, member_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'member', ?, 800, '2026-08-18', 'open')
     """, (member,))
 
     db.commit()
 
-    amount = 250
+    amount_cents = 250
     allocations = [('L001', None)]
 
     with pytest.raises(sqlite3.IntegrityError):
-        create_repayment(db, amount, allocations)
+        create_repayment(db, amount_cents, allocations)
 
     repayment = db.execute("""
         SELECT COUNT(*)
@@ -222,7 +221,7 @@ def test_create_payment_rejects_empty_repayment_allocations(db, member):
     db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, member_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'member', ?, 800, '2026-08-18', 'open')
     """, (member,))
@@ -280,7 +279,7 @@ def test_member_with_outstanding_loan(db, member):
     db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, member_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'member', ?, 4500, '2026-06-18', 'open')
     """, (member,))
@@ -308,7 +307,7 @@ def test_external_borrower_with_outstanding_loan(db):
     db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, borrower_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'external', ?, 4500, '2026-06-18', 'open')
     """, (borrower_db_id,))
@@ -336,7 +335,7 @@ def test_borrower_with_fully_repaid_loan(db):
     cursor = db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, borrower_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'external', ?, 4500, '2026-06-18', 'open')
     """, (borrower_db_id,))
@@ -344,14 +343,14 @@ def test_borrower_with_fully_repaid_loan(db):
     loan_db_id = cursor.lastrowid
 
     cursor = db.execute("""
-        INSERT INTO repayments(repayment_id, amount, date)
+        INSERT INTO repayments(repayment_id, amount_cents, date)
         VALUES('R001', 4500, '2026-07-09')
     """)
 
     repayment_db_id = cursor.lastrowid
 
     db.execute("""
-        INSERT INTO repayment_allocations(repayment_id, loan_id, amount)
+        INSERT INTO repayment_allocations(repayment_id, loan_id, amount_cents)
         VALUES(?, ?, 4500)
     """, (repayment_db_id, loan_db_id))
 
@@ -375,7 +374,7 @@ def test_borrower_with_one_repaid_and_one_partly_repaid_loan_is_listed_once(db):
     cursor = db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, borrower_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'external', ?, 4500, '2026-06-18', 'open')
     """, (borrower_db_id,))
@@ -385,7 +384,7 @@ def test_borrower_with_one_repaid_and_one_partly_repaid_loan_is_listed_once(db):
     cursor = db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, borrower_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L002', 'external', ?, 2000, '2026-07-01', 'open')
     """, (borrower_db_id,))
@@ -393,26 +392,26 @@ def test_borrower_with_one_repaid_and_one_partly_repaid_loan_is_listed_once(db):
     second_loan_db_id = cursor.lastrowid
 
     cursor = db.execute("""
-        INSERT INTO repayments(repayment_id, amount, date)
+        INSERT INTO repayments(repayment_id, amount_cents, date)
         VALUES('R001', 4500, '2026-07-09')
     """)
 
     first_repayment_db_id = cursor.lastrowid
 
     cursor = db.execute("""
-        INSERT INTO repayments(repayment_id, amount, date)
+        INSERT INTO repayments(repayment_id, amount_cents, date)
         VALUES('R002', 500, '2026-07-19')
     """)
 
     second_repayment_db_id = cursor.lastrowid
 
     db.execute("""
-        INSERT INTO repayment_allocations(repayment_id, loan_id, amount)
+        INSERT INTO repayment_allocations(repayment_id, loan_id, amount_cents)
         VALUES(?, ?, 4500)
     """, (first_repayment_db_id, first_loan_db_id))
 
     db.execute("""
-        INSERT INTO repayment_allocations(repayment_id, loan_id, amount)
+        INSERT INTO repayment_allocations(repayment_id, loan_id, amount_cents)
         VALUES(?, ?, 500)
     """, (second_repayment_db_id, second_loan_db_id))
 
@@ -479,7 +478,7 @@ def test_fetch_outstanding_loans_uses_loan_id_as_tiebreaker(db, member):
 # --------------------------------------------------
 def test_repayment_stored_as_integer(db, member):
     create_loan(
-        db, member, "member", 10000, "2026-01-01"
+        db, member, "member", 20000, "2026-01-01"
     )
 
     repayment_id = create_repayment(
@@ -488,15 +487,21 @@ def test_repayment_stored_as_integer(db, member):
 
     repayment = db.execute(
         """
-        SELECT amount
+        SELECT amount_cents
         FROM repayments
         WHERE id = ?
         """,
         (repayment_id,),
     ).fetchone()
 
-    assert repayment["amount"] == 10050
-    assert isinstance(repayment["amount"], int)
+    amount_type = db.execute("""
+        SELECT typeof(amount_cents)
+        FROM repayments
+    """).fetchone()[0]
+
+    assert amount_type == 'integer'
+    assert repayment["amount_cents"] == 10050
+    assert isinstance(repayment["amount_cents"], int)
 
 def test_allocation_stored_as_integer(db, member):
     create_loan(
@@ -509,17 +514,23 @@ def test_allocation_stored_as_integer(db, member):
 
     allocation = db.execute(
         """
-        SELECT amount
+        SELECT amount_cents
         FROM repayment_allocations
         WHERE repayment_id = ?
         """,
         (repayment_id,),
     ).fetchone()
 
-    assert allocation["amount"] == 5050
-    assert isinstance(allocation["amount"], int)
+    amount_type = db.execute("""
+        SELECT typeof(amount_cents)
+        FROM repayment_allocations
+    """).fetchone()[0]
 
-def test_decimal_repayment_allocation(db, member):
+    assert amount_type == 'integer'
+    assert allocation["amount_cents"] == 5050
+    assert isinstance(allocation["amount_cents"], int)
+
+def test_cents_repayment_allocation(db, member):
     loan_id = create_loan(
         db, member, "member", 30, "2026-01-01"
     )
@@ -534,7 +545,7 @@ def test_decimal_repayment_allocation(db, member):
 
     total_allocated = db.execute(
         """
-        SELECT SUM(amount)
+        SELECT SUM(amount_cents)
         FROM repayment_allocations
         WHERE loan_id = ?
         """,
@@ -544,7 +555,7 @@ def test_decimal_repayment_allocation(db, member):
     assert total_allocated == 30
     assert isinstance(total_allocated, int)
 
-def test_multiple_decimal_allocations_have_no_floating_point_residue(db, member):
+def test_multiple_cents_allocations_have_no_floating_point_residue(db, member):
     loan_id = create_loan(
         db, member, "member", 100, "2026-01-01"
     )
@@ -566,7 +577,7 @@ def test_multiple_decimal_allocations_have_no_floating_point_residue(db, member)
 
     total_allocated = db.execute(
         """
-        SELECT SUM(amount)
+        SELECT SUM(amount_cents)
         FROM repayment_allocations
         WHERE loan_id = ?
         """,

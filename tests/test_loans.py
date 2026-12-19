@@ -31,7 +31,7 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
     for index, repayment_amount in enumerate((10000, 10000, 10000), start=1):
         cursor = db.execute(
             """
-            INSERT INTO repayments (repayment_id, amount, date)
+            INSERT INTO repayments (repayment_id, amount_cents, date)
             VALUES (?, ?, ?)
             """,
             (f"R{index:03}", repayment_amount, "2026-01-10"),
@@ -40,7 +40,7 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
         db.execute(
             """
             INSERT INTO repayment_allocations
-                (repayment_id, loan_id, amount)
+                (repayment_id, loan_id, amount_cents)
             VALUES (?, ?, ?)
             """,
             (cursor.lastrowid, loan_db_id, repayment_amount),
@@ -58,7 +58,7 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
         else:
             assert status == "closed"
 
-def test_loan_closes_after_decimal_repayments(db, member):
+def test_loan_closes_after_cents_repayments(db, member):
     loan_id = create_loan(
         db, member, "member", 30, "2026-01-01"
     )
@@ -71,7 +71,7 @@ def test_loan_closes_after_decimal_repayments(db, member):
     for index, repayment_amount in enumerate((10, 20), start=1):
         cursor = db.execute(
             """
-            INSERT INTO repayments (repayment_id, amount, date)
+            INSERT INTO repayments (repayment_id, amount_cents, date)
             VALUES (?, ?, ?)
             """,
             (f"R{index:03}", repayment_amount, "2026-01-10"),
@@ -80,7 +80,7 @@ def test_loan_closes_after_decimal_repayments(db, member):
         db.execute(
             """
             INSERT INTO repayment_allocations
-                (repayment_id, loan_id, amount)
+                (repayment_id, loan_id, amount_cents)
             VALUES (?, ?, ?)
             """,
             (cursor.lastrowid, loan_db_id, repayment_amount),
@@ -140,58 +140,38 @@ def test_new_external_borrower_is_rolled_back_if_loan_creation_fails(db):
 # --------------------------------------------------
 # LOAN AMOUNT INPUT AND VALIDATION
 # --------------------------------------------------
-def test_ask_loan_amount_parses_integer_cents(monkeypatch):
-    monkeypatch.setattr("builtins.input", lambda _: "R100.50")
+def test_ask_loan_amount_parses_integer_cents():
+    with patch("builtins.input", return_value="R100.50"):
+        amount_cents = ask_loan_amount("John")
 
-    amount = ask_loan_amount("John")
+    assert amount_cents == 10050
+    assert isinstance(amount_cents, int)
 
-    assert amount == 10050
-    assert isinstance(amount, int)
+def test_ask_loan_amount_rejects_invalid_then_accepts_valid():
+    with patch("builtins.input", side_effect=["invalid", "R100.50"]):
+        amount_cents = retry_until_valid(ask_loan_amount, "John")
 
-def test_ask_loan_amount_rejects_invalid_then_accepts_valid(monkeypatch):
-    inputs = iter(["invalid", "R100.50"])
+    assert amount_cents == 10050
 
-    monkeypatch.setattr("builtins.input", lambda _: next(inputs))
+def test_add_loan_stores_amount_as_integer_cents (db, member):
+    inputs = [
+        "1",         # borrower type: existing
+        "M001",      # member ID
+        "R100.50",   # amount
+        "1",         # confirm
+        "3",         # close
+    ]
 
-    amount = retry_until_valid(ask_loan_amount, "John")
+    with patch("builtins.input", side_effect=inputs):
+        add_loan(db)
 
-    assert amount == 10050
+    row = db.execute(
+        "SELECT amount_cents, typeof(amount_cents) FROM loans"
+    ).fetchone()
 
-def test_loan_draft_stores_integer_amount(monkeypatch, db):
-    import shared_pockets.loans as loans
-
-    monkeypatch.setattr(
-        loans,
-        "BORROWER_CONFIGS",
-        {
-            1: {
-                "singular_name": "member",
-                "table_name": "members",
-                "borrower_type": "member",
-            }
-        },
-    )
-
-    monkeypatch.setattr(loans, "display_borrowers", lambda *args: None)
-
-    borrower = {
-        "db_id": 1,
-        "member_id": "M001",
-        "name": "John",
-    }
-
-    def fake_retry(func, *args):
-        if func == loans.ask_borrower_record:
-            return borrower
-        if func == loans.ask_loan_amount:
-            return 100050
-
-    monkeypatch.setattr(loans, "retry_until_valid", fake_retry)
-
-    draft = loans.draft_loan_for_existing_borrower(db, 1)
-
-    assert draft.amount == 100050
-    assert isinstance(draft.amount, int)
+    assert row is not None, "Expected add_loan to have inserted a loan"
+    assert row[0] == 10050  
+    assert row[1] == "integer"
 
 # --------------------------------------------------
 # LOAN DISPLAY AND CURRENCY FORMATTING
@@ -200,7 +180,7 @@ def test_loan_draft_summary_formats_amount(capsys):
     draft = LoanDraft(
         borrower_type="member",
         name="John",
-        amount=100050,
+        amount_cents=100050,
     )
 
     display_loan_draft_summary(draft)
@@ -214,7 +194,7 @@ def test_loan_confirmation_formats_amount(capsys):
     loan = LoanDraft(
         borrower_type="member",
         name="John",
-        amount=100050,
+        amount_cents=100050,
     )
 
     display_loan_confirmation("L001", loan)

@@ -8,12 +8,12 @@ from shared_pockets.money import (
     parse_amount,
 )
 
-def insert_contribution(conn, member_db_id, contribution_amount, contribution_date):
+def insert_contribution(conn, member_db_id, amount_cents, contribution_date):
     try:
         conn.execute("""
             INSERT INTO contributions (member_id, amount_cents, date)
             VALUES (?, ?, ?)
-            """, (member_db_id, contribution_amount, contribution_date))
+            """, (member_db_id, amount_cents, contribution_date))
 
         conn.commit()
     
@@ -26,24 +26,23 @@ def ask_contribution_amount():
         amount_text = input("Enter amount member is contributing: ").strip()
 
         try:
-            contribution_amount = parse_amount(amount_text)
+            amount_cents = parse_amount(amount_text)
             break
 
         except ValueError as e:
             print(str(e))
             continue
         
-    return contribution_amount
+    return amount_cents
 
 def add_contribution(conn):
-    
     member_db_id = ask_member_db_id(conn)
     
-    contribution_amount = ask_contribution_amount()
+    amount_cents = ask_contribution_amount()
 
     contribution_date = datetime.now().strftime("%Y-%m-%d")
 
-    insert_contribution(conn, member_db_id, contribution_amount, contribution_date)
+    insert_contribution(conn, member_db_id, amount_cents, contribution_date)
 
     print("Contribution added successfully!")
 

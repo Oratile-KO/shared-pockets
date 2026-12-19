@@ -21,7 +21,7 @@ def test_add_contribution_current_behavior(db, member):
         add_contribution(db)
 
     contribution = db.execute("""
-        SELECT member_id, amount
+        SELECT member_id, amount_cents
         FROM contributions
     """).fetchone()
 
@@ -31,7 +31,7 @@ def test_add_contribution_current_behavior(db, member):
     """).fetchone()[0]
 
     assert contribution['member_id'] == member
-    assert contribution['amount'] == 20000
+    assert contribution['amount_cents'] == 20000
     assert contributions_recorded == 1
 
 def test_add_contribution_accepts_currency_prefix(db, member):
@@ -39,12 +39,12 @@ def test_add_contribution_accepts_currency_prefix(db, member):
         add_contribution(db)
 
     contribution = db.execute("""
-        SELECT member_id, amount
+        SELECT member_id, amount_cents
         FROM contributions
     """).fetchone()
 
     assert contribution['member_id'] == member
-    assert contribution['amount'] == 20050
+    assert contribution['amount_cents'] == 20050
 
 def test_add_contribution_invalid_member_then_valid_member(db, member):
     with patch('builtins.input', side_effect=["M002", "M001", "200"]) as mock_input:
@@ -52,7 +52,7 @@ def test_add_contribution_invalid_member_then_valid_member(db, member):
             add_contribution(db)
 
     contribution = db.execute("""
-        SELECT member_id, amount
+        SELECT member_id, amount_cents
         FROM contributions
     """).fetchone()
 
@@ -62,7 +62,7 @@ def test_add_contribution_invalid_member_then_valid_member(db, member):
     """).fetchone()[0]
 
     assert contribution['member_id'] == member
-    assert contribution['amount'] == 20000
+    assert contribution['amount_cents'] == 20000
     assert contributions_recorded == 1
     assert mock_input.call_count == 3
 
@@ -76,53 +76,53 @@ def test_add_contribution_member_id_normalization(db, member):
         add_contribution(db)
 
     contribution = db.execute("""
-        SELECT member_id, amount
+        SELECT member_id, amount_cents
         FROM contributions
     """).fetchone()
 
     assert contribution['member_id'] == member
-    assert contribution['amount'] == 20000
+    assert contribution['amount_cents'] == 20000
 
 # --------------------------------------------------
 # Ask contribution amount
 # --------------------------------------------------
 def test_ask_contribution_amount_returns_integer_cents():
     with patch('builtins.input', return_value="234.60"):
-        amount = ask_contribution_amount()
+        amount_cents = ask_contribution_amount()
 
-    assert amount == 23460
-    assert isinstance(amount, int)
+    assert amount_cents == 23460
+    assert isinstance(amount_cents, int)
 
 def test_ask_contribution_amount_accepts_currency_prefix():
     with patch('builtins.input', return_value="R234.60"):
-        amount = ask_contribution_amount()
+        amount_cents = ask_contribution_amount()
 
-    assert amount == 23460
+    assert amount_cents == 23460
 
 def test_ask_contribution_amount_reprompts_after_invalid_input():
     with patch('builtins.input', side_effect=["abc", "200"]) as mock_input:
         with patch('builtins.print') as mock_print:
-            amount = ask_contribution_amount()
+            amount_cents = ask_contribution_amount()
 
-    assert amount == 20000
+    assert amount_cents == 20000
     assert mock_input.call_count == 2
     assert mock_print.call_count == 1
 
 def test_ask_contribution_amount_reprompts_after_zero():
     with patch('builtins.input', side_effect=["0", "200"]) as mock_input:
         with patch('builtins.print') as mock_print:
-            amount = ask_contribution_amount()
+            amount_cents = ask_contribution_amount()
 
-    assert amount == 20000
+    assert amount_cents == 20000
     assert mock_input.call_count == 2
     assert mock_print.call_count == 1
 
 def test_ask_contribution_amount_reprompts_after_excess_decimal_places():
     with patch('builtins.input', side_effect=["10.505", "10.50"]) as mock_input:
         with patch('builtins.print') as mock_print:
-            amount = ask_contribution_amount()
+            amount_cents = ask_contribution_amount()
 
-    assert amount == 1050
+    assert amount_cents == 1050
     assert mock_input.call_count == 2
     assert mock_print.call_count == 1
 
@@ -163,13 +163,13 @@ def test_reprompts_after_member_id_not_found(db, member):
 # Database insertion
 # --------------------------------------------------
 def test_valid_insert_contributions(db, member):
-    amount = 25000
+    amount_cents = 25000
     date = '2026-09-01'
 
-    insert_contribution(db, member, amount, date)
+    insert_contribution(db, member, amount_cents, date)
 
     contribution = db.execute("""
-        SELECT member_id, amount, date
+        SELECT member_id, amount_cents, date
         FROM contributions
     """).fetchone()
 
@@ -179,8 +179,8 @@ def test_valid_insert_contributions(db, member):
     """).fetchone()[0]
 
     assert contribution['member_id'] == member
-    assert contribution['amount'] == amount
-    assert isinstance(contribution['amount'], int)
+    assert contribution['amount_cents'] == amount_cents
+    assert isinstance(contribution['amount_cents'], int)
     assert contribution['date'] == date
 
 def test_add_contribution_database_error_rollback(db, member):
@@ -218,7 +218,7 @@ def test_add_contribution_database_error_rollback(db, member):
     assert members["name"] == 'Alice'
 
 def test_insert_contributions_rollback(db, member):
-    amount = 25000
+    amount_cents = 25000
     date = '2026-09-01'
 
     db.execute("""
@@ -235,7 +235,7 @@ def test_insert_contributions_rollback(db, member):
         sqlite3.IntegrityError,
         match='Simulated contribution failure'
     ):
-        insert_contribution(database, member, amount, date)
+        insert_contribution(database, member, amount_cents, date)
 
     contributions_count = db.execute("""
         SELECT COUNT(*)
@@ -320,7 +320,7 @@ def test_contributions_are_stored_as_integers(db, member):
     insert_contribution(db, member, 1050, '2026-09-01')
 
     amount_type = db.execute("""
-        SELECT typeof(amount)
+        SELECT typeof(amount_cents)
         FROM contributions
     """).fetchone()[0]
 

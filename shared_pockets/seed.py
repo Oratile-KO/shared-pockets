@@ -70,13 +70,13 @@ def public_id(conn, config, db_id):
 
     return conn.execute(query, (db_id,)).fetchone()[0]
 
-def lend_to_member(conn, member_db_id, amount, date_issued):
-    return create_loan(conn, member_db_id, MEMBER["borrower_type"], amount, date_issued)
+def lend_to_member(conn, member_db_id, amount_cents, date_issued):
+    return create_loan(conn, member_db_id, MEMBER["borrower_type"], amount_cents, date_issued)
 
-def lend_to_external(conn, borrower_db_id, amount, date_issued):
-    return create_loan(conn, borrower_db_id, EXTERNAL["borrower_type"], amount, date_issued)
+def lend_to_external(conn, borrower_db_id, amount_cents, date_issued):
+    return create_loan(conn, borrower_db_id, EXTERNAL["borrower_type"], amount_cents, date_issued)
 
-def repay(conn, config, db_id, amount, date_paid):
+def repay(conn, config, db_id, amount_cents, date_paid):
     """Record a repayment the way the app does: FIFO over the borrower's open loans."""
     loans = fetch_outstanding_loans(
         conn,
@@ -85,18 +85,18 @@ def repay(conn, config, db_id, amount, date_paid):
         public_id(conn, config, db_id),
     )
 
-    allocations = allocate_repayment(amount, loans)
+    allocations = allocate_repayment(amount_cents, loans)
 
     # allocate_repayment silently drops any excess, so check it here: a seed
     # that records less than it claims would quietly break the figures above.
-    allocated = sum(allocated_amount for _, allocated_amount in allocations)
+    allocated_cents = sum(cents for _, cents in allocations)
 
-    if allocated != amount:
+    if allocated_cents != amount_cents:
         raise ValueError(
-            f"Seed error: repaying {amount} but only {allocated} is owed."
+            f"Seed error: repaying {amount_cents} but only {allocated_cents} is owed."
         )
 
-    return create_repayment(conn, amount, allocations, date_paid=date_paid)
+    return create_repayment(conn, amount_cents, allocations, date_paid=date_paid)
 
 # --------------------------------------------------
 # The data
@@ -117,18 +117,18 @@ def seed(conn):
     kunta = insert_borrower(conn, "Kunta")
 
     # Contributions (flexible amounts, skipped months) ------------------------
-    for date_paid, amount in [
+    for date_paid, amount_cents in [
         ("2026-01-31", 50000),
         ("2026-02-28", 50000),
         ("2026-03-31", 75000),
     ]:
-        insert_contribution(conn, alice, amount, date_paid)
+        insert_contribution(conn, alice, amount_cents, date_paid)
 
-    for date_paid, amount in [
+    for date_paid, amount_cents in [
         ("2026-02-15", 100000),
         ("2026-04-15", 100000),
     ]:
-        insert_contribution(conn, zaza, amount, date_paid)
+        insert_contribution(conn, zaza, amount_cents, date_paid)
 
     insert_contribution(conn, dice, 30000, "2026-02-20")
 
