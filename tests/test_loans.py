@@ -1,108 +1,25 @@
-import pytest, sqlite3
+import sqlite3
 
 from unittest.mock import patch
 
+from shared_pockets.ui import retry_until_valid
 from shared_pockets.loans import (
-    validate_loan_amount,
     add_loan,
+    ask_loan_amount,
+    LoanDraft,
+    display_loan_draft_summary,
+    display_loan_confirmation,
     create_loan,
+    view_loans,
     close_fully_repaid_loans,
 )
 
 # --------------------------------------------------
-# VALIDATE LOAN AMOUNT
+# LOAN STATUS
 # --------------------------------------------------
-@pytest.mark.parametrize(
-    "amount, expected",
-    [
-        # Accepted amounts
-        ("10", 10.0),
-        ("10.5", 10.5),
-        ("10.50", 10.50),
-        ("0.50", 0.50),
-        pytest.param(
-            "R10", 10.0,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="M1: Loan validator does not accept R-prefixed amounts"
-            )
-        ),
-        pytest.param(
-            "r10", 10.0,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="M1: Loan validator does not accept R-prefixed amounts"
-            )
-        ),
-        pytest.param(
-            "R 10.50", 10.50,
-            marks=pytest.mark.xfail(
-                strict=True,
-                reason="M1: Loan validator does not accept R-prefixed amounts"
-            )
-        ),
-        (" 10 ", 10.0),
-
-        # Rejected amounts
-        ("", None),
-        (" ", None),
-        ("abc", None),
-        ("0", None),
-        ("0.00", None),
-        ("-5", None),
-
-        pytest.param("+100", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts explicit plus signs"
-        )),
-        pytest.param("1_000", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts underscores"
-        )),
-        pytest.param("1e3", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts scientific notation"
-        )),
-        pytest.param("1E3", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts scientific notation"
-        )),
-        pytest.param("nan", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts NaN"
-        )),
-        pytest.param("inf", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts infinity"
-        )),
-        pytest.param(".5", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts amounts without leading zero"
-        )),
-        pytest.param("5.", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts amounts without decimal digits"
-        )),
-        ("1,000", None),
-        ("1 000", None),
-        ("100,50", None),
-        pytest.param("0.001", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts more than two decimal places"
-        )),
-        pytest.param("10.005", None, marks=pytest.mark.xfail(
-            strict=True, reason="M1: Loan validator accepts more than two decimal places"
-        )),
-        ("R-10", None),
-        ("10R", None),
-        ("RR10", None),
-    ],
-)
-def test_validate_loan_amount_format(amount, expected):
-    if expected is None:
-        with pytest.raises(ValueError):
-            validate_loan_amount(amount)
-    else:
-        assert validate_loan_amount(amount) == expected
-
-# --------------------------------------------------
-# Loan status
-# --------------------------------------------------
-
 def test_loan_closes_after_multiple_partial_repayments(db, member):
     loan_id = create_loan(
-        db, member, "member", 300, "2026-01-01"
+        db, member, "member", 30000, "2026-01-01"
     )
 
     loan_db_id = db.execute(
@@ -111,23 +28,19 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
     ).fetchone()["id"]
 
     # Record three separate repayments against the same loan.
-    for index, repayment_amount in enumerate((100, 100, 100), start=1):
+    for index, repayment_amount in enumerate((10000, 10000, 10000), start=1):
         cursor = db.execute(
             """
-            INSERT INTO repayments (repayment_id, amount, date)
+            INSERT INTO repayments (repayment_id, amount_cents, date)
             VALUES (?, ?, ?)
             """,
-            (
-                f"R{index:03}",
-                repayment_amount,
-                "2026-01-10",
-            ),
+            (f"R{index:03}", repayment_amount, "2026-01-10"),
         )
 
         db.execute(
             """
             INSERT INTO repayment_allocations
-                (repayment_id, loan_id, amount)
+                (repayment_id, loan_id, amount_cents)
             VALUES (?, ?, ?)
             """,
             (cursor.lastrowid, loan_db_id, repayment_amount),
@@ -145,13 +58,9 @@ def test_loan_closes_after_multiple_partial_repayments(db, member):
         else:
             assert status == "closed"
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="M1: Floating-point residue prevents fully repaid loans from closing"
-)
-def test_loan_closes_after_decimal_repayments(db, member):
+def test_loan_closes_after_cents_repayments(db, member):
     loan_id = create_loan(
-        db, member, "member", 0.30, "2026-01-01"
+        db, member, "member", 30, "2026-01-01"
     )
 
     loan_db_id = db.execute(
@@ -159,10 +68,10 @@ def test_loan_closes_after_decimal_repayments(db, member):
         (loan_id,),
     ).fetchone()["id"]
 
-    for index, repayment_amount in enumerate((0.10, 0.20), start=1):
+    for index, repayment_amount in enumerate((10, 20), start=1):
         cursor = db.execute(
             """
-            INSERT INTO repayments (repayment_id, amount, date)
+            INSERT INTO repayments (repayment_id, amount_cents, date)
             VALUES (?, ?, ?)
             """,
             (f"R{index:03}", repayment_amount, "2026-01-10"),
@@ -171,7 +80,7 @@ def test_loan_closes_after_decimal_repayments(db, member):
         db.execute(
             """
             INSERT INTO repayment_allocations
-                (repayment_id, loan_id, amount)
+                (repayment_id, loan_id, amount_cents)
             VALUES (?, ?, ?)
             """,
             (cursor.lastrowid, loan_db_id, repayment_amount),
@@ -187,18 +96,18 @@ def test_loan_closes_after_decimal_repayments(db, member):
     assert status == "closed"
 
 # --------------------------------------------------
-# New external borrower rollback
+# LOAN CREATION AND TRANSACTION HANDLING
 # --------------------------------------------------
 def test_new_external_borrower_is_rolled_back_if_loan_creation_fails(db):
     """A failed loan creation must not leave an orphan borrower."""
 
     inputs = [
-        "2",       # Select external borrower
-        "1",       # Select new external borrower
-        "Alice",   # Enter borrower name
-        "100",     # Enter loan amount
-        "1",       # Confirm loan
-        "3",       # Exit add-loan workflow after failure
+        "2",
+        "1",
+        "Alice",
+        "100",
+        "1",
+        "3",
     ]
 
     failure_called = False
@@ -227,3 +136,87 @@ def test_new_external_borrower_is_rolled_back_if_loan_creation_fails(db):
 
     assert borrower_count == 0
     assert loan_count == 0
+
+# --------------------------------------------------
+# LOAN AMOUNT INPUT AND VALIDATION
+# --------------------------------------------------
+def test_ask_loan_amount_parses_integer_cents():
+    with patch("builtins.input", return_value="R100.50"):
+        amount_cents = ask_loan_amount("John")
+
+    assert amount_cents == 10050
+    assert isinstance(amount_cents, int)
+
+def test_ask_loan_amount_rejects_invalid_then_accepts_valid():
+    with patch("builtins.input", side_effect=["invalid", "R100.50"]):
+        amount_cents = retry_until_valid(ask_loan_amount, "John")
+
+    assert amount_cents == 10050
+
+def test_add_loan_stores_amount_as_integer_cents (db, member):
+    inputs = [
+        "1",         # borrower type: existing
+        "M001",      # member ID
+        "R100.50",   # amount
+        "1",         # confirm
+        "3",         # close
+    ]
+
+    with patch("builtins.input", side_effect=inputs):
+        add_loan(db)
+
+    row = db.execute(
+        "SELECT amount_cents, typeof(amount_cents) FROM loans"
+    ).fetchone()
+
+    assert row is not None, "Expected add_loan to have inserted a loan"
+    assert row[0] == 10050  
+    assert row[1] == "integer"
+
+# --------------------------------------------------
+# LOAN DISPLAY AND CURRENCY FORMATTING
+# --------------------------------------------------
+def test_loan_draft_summary_formats_amount(capsys):
+    draft = LoanDraft(
+        borrower_type="member",
+        name="John",
+        amount_cents=100050,
+    )
+
+    display_loan_draft_summary(draft)
+
+    captured = capsys.readouterr()
+
+    assert "R1,000.50" in captured.out
+
+
+def test_loan_confirmation_formats_amount(capsys):
+    loan = LoanDraft(
+        borrower_type="member",
+        name="John",
+        amount_cents=100050,
+    )
+
+    display_loan_confirmation("L001", loan)
+
+    captured = capsys.readouterr()
+
+    assert "R1,000.50" in captured.out
+    assert "L001" in captured.out
+    assert "Loan created successfully!" in captured.out
+
+
+def test_view_loans_formats_amount(db, member, capsys):
+    create_loan(
+        db,
+        member,
+        "member",
+        100050,
+        "2026-01-01",
+    )
+
+    view_loans(db)
+
+    captured = capsys.readouterr()
+
+    assert "R1,000.50" in captured.out

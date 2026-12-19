@@ -12,7 +12,7 @@ Table members {
 Table contributions {
   id INTEGER [pk, increment]
   member_id INTEGER
-  amount REAL [not null]
+  amount_cents INTEGER [not null]
   date DATE [not null]
 }
 
@@ -28,7 +28,7 @@ Table loans {
   borrower_type TEXT [not null]
   member_id INTEGER
   borrower_id INTEGER
-  amount REAL [not null]
+  amount_cents INTEGER [not null]
   date_issued DATE [not null]
   status TEXT [not null]
 }
@@ -36,7 +36,7 @@ Table loans {
 Table repayments {
   id INTEGER [pk, increment]
   repayment_id TEXT [unique]
-  amount REAL [not null]
+  amount_cents INTEGER [not null]
   date DATE [not null]
 }
 
@@ -44,7 +44,7 @@ Table repayment_allocations {
   id INTEGER [pk, increment]
   repayment_id INTEGER
   loan_id INTEGER
-  amount REAL [not null]
+  amount_cents INTEGER [not null]
 }
 
 // Relationships

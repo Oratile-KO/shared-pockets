@@ -190,7 +190,7 @@ Human-readable IDs use a letter prefix and three digits: M (member), B (borrower
 
 **Date:** 03 December 2026
 
-**Status:** Accepted, enforcement planned for M1
+**Status:** Implemented in `money.py`
 
 ### Context
 Amounts are rand values, and the smallest real unit is one cent. The validators currently use Python's `float()`, which accepts many forms that are not what a person types for a rand amount: `nan`, `inf`, scientific notation (`1e3`), underscores (`1_000`), a leading plus, and values below a cent (`0.001`). The loan, contribution and repayment code each have their own copy of this check, and the repayment prompt parses the input inline.
@@ -218,6 +218,14 @@ Rejecting thousands separators and decimal commas is deliberate: a silently wron
 * Strict `xfail` tests document the current gaps until M1 is done.
 * Displayed amounts use grouping commas (for example R1,500.00) but typed amounts cannot, so a person copying a displayed amount back in will see an error. Accepting strictly formatted grouping commas (groups of exactly three digits) may be reconsidered in M1, because that form is unambiguous.
 * The text-based check feeds the Phase 1 decision between integer cents and `Decimal`, since parsing the string is where the two-decimal rule is enforced.
+
+**Update, 17 December 2026:**
+* Grouping commas are decided: input rejects them, while `format_amount` displays them from R1,000 (for example R1,500.00). The earlier consequence that grouping commas "may be reconsidered in M1" no longer applies. The mismatch is documented by tests (`test_format_amount_output_with_commas_is_not_parseable`); if grouping commas are ever accepted, those tests and the round-trip tests are the ones to change.
+* Leading zeros are accepted ("007" is R7.00) and count towards the seven-digit limit ("00000001" is rejected).
+* `parse_amount` does not strip whitespace. Prompts strip before calling it, and unstripped input is rejected rather than silently accepted.
+* The format error message must state that commas and spaces inside the number are not accepted, with an example, for instance: "Please enter an amount using digits and up to two decimals, with no commas or spaces inside the number, e.g. 1500 or R1500.50."
+
+**Update, 19 December 2026:** Enforcement is implemented in `parse_amount` in `money.py`, which is now the only place amounts are validated. The consequence that strict `xfail` tests document the current gaps no longer applies. The format error message now states that commas and spaces inside the number are not accepted.
 
 ---
 
@@ -295,7 +303,7 @@ A GitHub Actions workflow runs `pytest` on every push to `main` and every pull r
 
 **Date:** 09 December 2026
 
-**Status:** Accepted, implementation in the money-in-cents branch
+**Status:** Implemented
 
 ### Context
 Amounts are currently stored as floats (SQLite REAL). Most money arithmetic happens in SQL (`close_fully_repaid_loans`, `fetch_outstanding_loans`, `display_settlements`), and SQLite has no true decimal type: a DECIMAL column gets NUMERIC affinity, and values are processed as binary floating point. Storing decimal values as text does not help, because SQLite converts text to floating point when summing it.
@@ -324,3 +332,69 @@ Worked examples (each becomes a test):
 * The shared validator returns cents, and `allocate_repayment` and loan closing compare integers.
 * Display code in every module changes to use `format_amount`.
 * Money-related `xfail` markers are removed as the tests flip to passing.
+
+**Update, 17 December 2026:**
+* Implemented in `shared_pockets/money.py`. `parse_amount` converts through `Decimal` built from text that has already passed the format check, so no float is involved. The result is exact because at most seven whole digits and two decimals is far inside `Decimal`'s default 28-digit precision.
+* Negative cent values format with the sign before the currency symbol (`-R10.50`), because reconciliation differences in M3 can be negative.
+* `format_amount` output includes grouping commas from R1,000, so it is not parseable by `parse_amount` (see the amount format entry).
+* Passing the wrong type (a non-string to `parse_amount`, a non-integer or a `bool` to `format_amount`) is a programming error, not bad user input, so it raises `TypeError` and fails loudly. `ValueError` is reserved for bad user input, in line with the ValueError policy.
+
+**Update, 19 December 2026:**
+* Implemented. The four money columns (`contributions`, `loans`, `repayments`, `repayment_allocations`) are `amount_cents INTEGER`, and every query, insert and display call uses them.
+* Variables holding cents carry a `_cents` suffix, and variables holding typed text are named `amount_text`. The row keys `original`, `repaid` and `outstanding` returned by `fetch_outstanding_loans` also hold cents; their names are unchanged.
+* Wrong-type arguments to `parse_amount` and `format_amount` raise `TypeError`, as stated above. `ValueError` is only raised for bad user input.
+* The checks that nothing changed are the money tests and the seed figures (R2,250 available pool, R3,750 member entitlements).
+
+---
+
+## Maximum amount for a single entry is R1,000,000
+
+**Date:** 17 December 2026
+
+**Status:** Implemented
+
+### Context
+The amount format decision (03 December 2026) fixed what a valid amount looks like, but not how large it may be. Without a limit, a typing slip such as an extra zero is accepted silently, and very large values cause technical problems: `Decimal` arithmetic rounds to 28 significant digits by default, and SQLite integers are 64-bit, so a value that is too large raises an error on insert. The stokvel's members do not make transactions anywhere near this size.
+
+### Decision
+A single typed amount (contribution, loan, repayment, and later fees) may not exceed R1,000,000 (`MAX_AMOUNT = 1_000_000` in `money.py`).
+* The limit applies to one typed amount, not to totals. Pools, balances and sums are not capped.
+* The amount pattern also allows at most seven whole digits, as a first coarse check. The constant is the real limit, and the two must be changed together if the limit is ever raised.
+* An amount above the limit is rejected with a message that states the limit.
+* An amount exactly at the limit is accepted, and one cent above it is rejected. Both are tested.
+
+### Consequences
+* R1,000,000 is 100,000,000 cents, far inside SQLite's 64-bit integer range, so stored amounts and their sums cannot overflow in practice.
+* `Decimal` multiplication stays exact for every accepted amount.
+* A genuine amount above the limit cannot be entered. If the group's activity ever grows to that scale, raising the limit is a deliberate change: update the constant and the pattern, update the boundary tests, and add a dated note here.
+
+---
+
+## Over-allocation of a loan is rejected
+
+**Date:** 18 December 2026
+
+**Status:** Accepted, not yet implemented (schema review)
+
+### Context
+A repayment allocation may exceed the outstanding balance of the loan it targets. The UI path prevents this: `validate_repayment_amount` rejects an amount above the total outstanding, and `allocate_repayment` caps each allocation at that loan's outstanding. The direct-call path through `create_repayment` does not check, so a caller can write an allocation larger than the loan.
+
+The failure mode is silent. With the current queries, a loan whose allocations exceed its amount has outstanding `< 0`: `close_fully_repaid_loans` compares `= 0` and leaves the loan `open`, while `fetch_outstanding_loans` and `fetch_borrowers_with_outstanding_loans` filter with `HAVING ... > 0` and hide it. The loan is then `status='open'` but invisible to the repayment menus. If the same borrower takes another loan, the negative outstanding offsets the new loan in any balance calculation that does not go through the `HAVING` filter.
+
+The bug predates the float-to-integer refactor (with floats the same `≠ 0` comparison hides the loan), so it is a behaviour change, not a storage change, and is kept out of the money-in-cents branch. `test_repayment_stored_as_integer` had over-allocation baked into its fixture (a 10000-cent loan repaid by a 10050-cent allocation), which is how the gap surfaced.
+
+### Decision
+Over-allocation is rejected in `create_repayment` with `ValueError`, alongside the existing empty-allocations check:
+* the sum of the allocations must equal `amount_cents`,
+* every allocation amount must be greater than zero,
+* no allocation may exceed the target loan's current outstanding balance,
+* every `loan_id` in the allocations must exist.
+
+A schema-level `TRIGGER` that rejects the same conditions is added in the schema review as defence in depth, since a SQL `CHECK` constraint cannot express "sum of allocations ≤ loan amount". Both are tracked in the schema-review issue.
+
+### Consequences
+* `test_repayment_stored_as_integer` must be corrected to use a loan that is not over-allocated (loan `20000` or repayment `10000`) so the test checks storage type, not allocation invariants. This edit is in the money-in-cents branch; the guard itself is not.
+* `allocate_repayment` breaks out of its loop with `remaining_payment > 0` if `amount_cents` exceeds the total outstanding, dropping the remainder silently. Worth a one-line `ValueError` once a direct caller exists; the UI path cannot reach it.
+* A race between two concurrent `create_repayment` calls both reading a loan as outstanding is not covered by the guard. Not reachable in the current single-process menu loop, but relevant if a web interface is added (the `LoanDraft` decision anticipates one). The SQLite write lock serialises the commits but not the reads.
+* A regression test for each rejection case is added with the guard. A `xfail(strict=True)` test documents the current acceptance until the guard lands, per the "Test conventions" decision.
+* If a deliberate overpayment is ever accepted (a prepayment credit), `close_fully_repaid_loans` should compare `<= 0` rather than `= 0`. Not decided here; the guard makes the question moot until then.

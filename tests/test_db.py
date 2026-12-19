@@ -37,7 +37,7 @@ def test_connect_enforces_foreign_keys(db):
 
     with pytest.raises(sqlite3.IntegrityError):
             db.execute("""
-            INSERT INTO contributions(member_id, amount, date)
+            INSERT INTO contributions(member_id, amount_cents, date)
             VALUES(?, 300, '2026-01-15')
             """, (member_id,))
 
@@ -70,14 +70,14 @@ def test_contribution_rejects_invalid_member(db):
 
     with pytest.raises(sqlite3.IntegrityError):
         db.execute("""
-            INSERT INTO contributions(member_id, amount, date)
+            INSERT INTO contributions(member_id, amount_cents, date)
             VALUES(1, 300, '2026-01-15')
         """)
 
 def test_contribution_accepts_valid_member(db, member):
 
     db.execute("""
-        INSERT INTO contributions(member_id, amount, date)
+        INSERT INTO contributions(member_id, amount_cents, date)
         VALUES(?, 300, '2026-01-15')
     """, (member,))
 
@@ -86,7 +86,7 @@ def test_contribution_accepts_valid_member(db, member):
         FROM contributions
     """).fetchone()
 
-    assert contribution['amount'] == 300
+    assert contribution['amount_cents'] == 300
     assert contribution['member_id'] == member
 
 def test_duplicate_member_id_rejected(db):
@@ -115,7 +115,7 @@ def test_member_loan_rejects_external_borrower_id(db):
         db.execute("""
             INSERT INTO loans(
                 loan_id, borrower_type, borrower_id,
-                amount, date_issued, status
+                amount_cents, date_issued, status
             )
             VALUES('L001', 'member', ?, 4500, '2026-06-18', 'open')
         """, (borrower_db_id,))
@@ -127,7 +127,7 @@ def test_member_loan_accepts_valid_member(db, member):
     db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, member_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'member', ?, 2000, '2026-08-18', 'open')
     """, (member,))
@@ -140,7 +140,7 @@ def test_member_loan_accepts_valid_member(db, member):
     assert loan['borrower_type'] == 'member'
     assert loan['member_id'] == member
     assert loan['borrower_id'] is None
-    assert loan['amount'] == 2000
+    assert loan['amount_cents'] == 2000
 
 def test_external_loan_accepts_valid_external_borrower(db):
 
@@ -154,7 +154,7 @@ def test_external_loan_accepts_valid_external_borrower(db):
     db.execute("""
         INSERT INTO loans(
             loan_id, borrower_type, borrower_id,
-            amount, date_issued, status
+            amount_cents, date_issued, status
         )
         VALUES('L001', 'external', ?, 1500, '2026-04-12', 'open')
     """, (borrower_db_id,))
@@ -167,4 +167,4 @@ def test_external_loan_accepts_valid_external_borrower(db):
     assert loan['borrower_type'] == 'external'
     assert loan['member_id'] is None
     assert loan['borrower_id'] == borrower_db_id
-    assert loan['amount'] == 1500
+    assert loan['amount_cents'] == 1500

@@ -19,7 +19,7 @@ def create_tables(conn):
                     CREATE TABLE IF NOT EXISTS contributions (
                     id INTEGER PRIMARY KEY,
                     member_id INTEGER,
-                    amount REAL NOT NULL,
+                    amount_cents INTEGER NOT NULL,
                     date DATE NOT NULL,
                     FOREIGN KEY (member_id) REFERENCES members(id)
             );
@@ -40,7 +40,7 @@ def create_tables(conn):
                     borrower_type TEXT NOT NULL,        
                     member_id INTEGER,
                     borrower_id INTEGER,
-                    amount REAL NOT NULL,   
+                    amount_cents INTEGER NOT NULL,   
                     date_issued DATE NOT NULL,
                     status TEXT NOT NULL,
                     CHECK (
@@ -61,7 +61,7 @@ def create_tables(conn):
                     CREATE TABLE IF NOT EXISTS repayments (
                     id INTEGER PRIMARY KEY,
                     repayment_id TEXT UNIQUE,
-                    amount REAL NOT NULL,
+                    amount_cents INTEGER NOT NULL,
                     date DATE NOT NULL
             );
         """)
@@ -71,7 +71,7 @@ def create_tables(conn):
                     id INTEGER PRIMARY KEY,
                     repayment_id INTEGER,
                     loan_id INTEGER,
-                    amount REAL NOT NULL,
+                    amount_cents INTEGER NOT NULL,
                     FOREIGN KEY (repayment_id) REFERENCES repayments(id),
                     FOREIGN KEY (loan_id) REFERENCES loans(id)
             );

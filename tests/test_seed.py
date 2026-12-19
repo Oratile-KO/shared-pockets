@@ -9,16 +9,13 @@ from shared_pockets.repayments import fetch_outstanding_loans
 from shared_pockets.seed import main, seed
 from shared_pockets.settlements import display_settlements
 
-
 @pytest.fixture
 def seeded(db):
     seed(db)
     return db
 
-
 def scalar(db, sql, params=()):
     return db.execute(sql, params).fetchone()[0]
-
 
 def table_count(path, table):
     conn = sqlite3.connect(path)
@@ -28,11 +25,9 @@ def table_count(path, table):
     finally:
         conn.close()
 
-
 # --------------------------------------------------
 # The data itself
 # --------------------------------------------------
-
 def test_seed_creates_the_expected_rows(seeded):
     expected = {
         "members": 4,
@@ -50,19 +45,17 @@ def test_seed_creates_the_expected_rows(seeded):
 
     assert actual == expected
 
-
 def test_available_pool_matches_the_documented_figures(seeded):
-    contributions = scalar(seeded, "SELECT SUM(amount) FROM contributions")
-    loans = scalar(seeded, "SELECT SUM(amount) FROM loans")
-    repayments = scalar(seeded, "SELECT SUM(amount) FROM repayments")
+    contributions = scalar(seeded, "SELECT SUM(amount_cents) FROM contributions")
+    loans = scalar(seeded, "SELECT SUM(amount_cents) FROM loans")
+    repayments = scalar(seeded, "SELECT SUM(amount_cents) FROM repayments")
 
-    assert (contributions, loans, repayments) == (4050, 4900, 3100)
-    assert contributions - loans + repayments == 2250
-
+    assert (contributions, loans, repayments) == (405000, 490000, 310000)
+    assert contributions - loans + repayments == 225000
 
 def test_loan_statuses_tell_the_whole_story(seeded):
     rows = seeded.execute("""
-        SELECT COALESCE(members.name, borrowers.name), loans.amount, loans.status
+        SELECT COALESCE(members.name, borrowers.name), loans.amount_cents, loans.status
         FROM loans
         LEFT JOIN members ON loans.member_id = members.id
         LEFT JOIN borrowers ON loans.borrower_id = borrowers.id
@@ -70,24 +63,23 @@ def test_loan_statuses_tell_the_whole_story(seeded):
     """).fetchall()
 
     assert [tuple(row) for row in rows] == [
-        ("Mellow", 800, "closed"),     # repaid in full
-        ("Dice", 900, "open"),         # 800 still owed
-        ("Mado", 1000, "closed"),      # cleared first by FIFO
-        ("Zaza", 600, "closed"),       # two partial repayments
-        ("Mado", 500, "open"),         # 300 still owed
-        ("Bende", 600, "open"),        # never repaid
-        ("Kunta", 300, "closed"),      # lower loan id wins the same-date tie
-        ("Kunta", 200, "open"),        # 100 still owed
+        ("Mellow", 80000, "closed"),     # repaid in full
+        ("Dice", 90000, "open"),         # R800 still owed
+        ("Mado", 100000, "closed"),      # cleared first by FIFO
+        ("Zaza", 60000, "closed"),       # two partial repayments
+        ("Mado", 50000, "open"),         # R300 still owed
+        ("Bende", 60000, "open"),        # never repaid
+        ("Kunta", 30000, "closed"),      # lower loan id wins the same-date tie
+        ("Kunta", 20000, "open"),        # R100 still owed
     ]
-
 
 @pytest.mark.parametrize(
     "name, expected",
     [
-        ("Mado", [(500, 300)]),        # FIFO: the older loan was cleared first
-        ("Mellow", []),                # fully repaid, so not listed
-        ("Bende", [(600, 600)]),       # nothing repaid
-        ("Kunta", [(200, 100)]),       # same-date tie-break
+        ("Mado", [(50000, 30000)]),        # FIFO: the older loan was cleared first
+        ("Mellow", []),                    # fully repaid, so not listed
+        ("Bende", [(60000, 60000)]),       # nothing repaid
+        ("Kunta", [(20000, 10000)]),       # same-date tie-break
     ],
 )
 def test_outstanding_loans_after_fifo_allocation(seeded, name, expected):
@@ -99,19 +91,17 @@ def test_outstanding_loans_after_fifo_allocation(seeded, name, expected):
 
     assert [(loan["original"], loan["outstanding"]) for loan in loans] == expected
 
-
 def test_one_repayment_can_span_two_loans(seeded):
     rows = seeded.execute("""
-        SELECT loans.amount, repayment_allocations.amount
+        SELECT loans.amount_cents, repayment_allocations.amount_cents
         FROM repayment_allocations
         JOIN repayments ON repayment_allocations.repayment_id = repayments.id
         JOIN loans ON repayment_allocations.loan_id = loans.id
-        WHERE repayments.amount = 1200
+        WHERE repayments.amount_cents = 120000
         ORDER BY loans.id
     """).fetchall()
 
-    assert [tuple(row) for row in rows] == [(1000, 1000), (500, 200)]
-
+    assert [tuple(row) for row in rows] == [(100000, 100000), (50000, 20000)]
 
 def test_display_settlements_matches_the_documented_figures(seeded, capsys):
     """Characterisation test: delete or update it when display_settlements is split."""
@@ -132,7 +122,6 @@ def test_display_settlements_matches_the_documented_figures(seeded, capsys):
         "Tswaks": ["R0.00", "R0.00", "R0.00", "R0.00", "R0.00", "R0.00"],
     }
 
-
 def test_seed_is_deterministic(db):
     other = connect(":memory:")
 
@@ -145,17 +134,14 @@ def test_seed_is_deterministic(db):
     finally:
         other.close()
 
-
 def test_seed_triggers_no_deprecation_warnings(db):
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
         seed(db)
 
-
 # --------------------------------------------------
 # The command line and its safety guard
 # --------------------------------------------------
-
 def test_main_builds_a_new_database(tmp_path):
     target = tmp_path / "dev.db"
 
@@ -164,7 +150,6 @@ def test_main_builds_a_new_database(tmp_path):
     assert table_count(target, "members") == 4
     assert not (tmp_path / "dev.db.tmp").exists()
 
-
 def test_main_refuses_to_replace_without_reset(tmp_path):
     target = tmp_path / "dev.db"
     target.write_text("precious")
@@ -172,7 +157,6 @@ def test_main_refuses_to_replace_without_reset(tmp_path):
     assert main(["--db", str(target)]) == 1
 
     assert target.read_text() == "precious"
-
 
 def test_main_reset_can_be_cancelled(tmp_path):
     target = tmp_path / "dev.db"
@@ -183,7 +167,6 @@ def test_main_reset_can_be_cancelled(tmp_path):
 
     assert target.read_text() == "precious"
 
-
 def test_main_reset_replaces_after_confirmation(tmp_path):
     target = tmp_path / "dev.db"
     target.write_text("old")
@@ -193,7 +176,6 @@ def test_main_reset_replaces_after_confirmation(tmp_path):
 
     assert table_count(target, "members") == 4
 
-
 def test_main_reset_with_yes_does_not_prompt(tmp_path):
     target = tmp_path / "dev.db"
     target.write_text("old")
@@ -202,7 +184,6 @@ def test_main_reset_with_yes_does_not_prompt(tmp_path):
         assert main(["--db", str(target), "--reset", "--yes"]) == 0
 
     assert table_count(target, "members") == 4
-
 
 def test_confirmation_shows_what_is_about_to_be_replaced(tmp_path, capsys):
     target = tmp_path / "dev.db"
@@ -214,7 +195,6 @@ def test_confirmation_shows_what_is_about_to_be_replaced(tmp_path, capsys):
 
     assert "4 members, 8 loans, 6 repayments" in capsys.readouterr().out
 
-
 def test_failed_build_leaves_the_existing_database_untouched(tmp_path):
     target = tmp_path / "dev.db"
     target.write_text("precious")
@@ -225,3 +205,19 @@ def test_failed_build_leaves_the_existing_database_untouched(tmp_path):
 
     assert target.read_text() == "precious"
     assert not (tmp_path / "dev.db.tmp").exists()
+
+def test_seed_stores_monetary_amounts_as_integers(seeded):
+    for table in (
+        "contributions",
+        "loans",
+        "repayments",
+        "repayment_allocations",
+    ):
+        types = [
+                    row[0]
+                    for row in seeded.execute(
+                        f"SELECT DISTINCT typeof(amount_cents) FROM {table}"
+                    ).fetchall()
+                ]
+
+        assert types == ["integer"], table
