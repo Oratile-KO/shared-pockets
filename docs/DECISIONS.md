@@ -190,7 +190,7 @@ Human-readable IDs use a letter prefix and three digits: M (member), B (borrower
 
 **Date:** 03 December 2026
 
-**Status:** Accepted, enforcement planned for M1
+**Status:** Implemented in `money.py`
 
 ### Context
 Amounts are rand values, and the smallest real unit is one cent. The validators currently use Python's `float()`, which accepts many forms that are not what a person types for a rand amount: `nan`, `inf`, scientific notation (`1e3`), underscores (`1_000`), a leading plus, and values below a cent (`0.001`). The loan, contribution and repayment code each have their own copy of this check, and the repayment prompt parses the input inline.
@@ -224,6 +224,8 @@ Rejecting thousands separators and decimal commas is deliberate: a silently wron
 * Leading zeros are accepted ("007" is R7.00) and count towards the seven-digit limit ("00000001" is rejected).
 * `parse_amount` does not strip whitespace. Prompts strip before calling it, and unstripped input is rejected rather than silently accepted.
 * The format error message must state that commas and spaces inside the number are not accepted, with an example, for instance: "Please enter an amount using digits and up to two decimals, with no commas or spaces inside the number, e.g. 1500 or R1500.50."
+
+**Update, 19 December 2026:** Enforcement is implemented in `parse_amount` in `money.py`, which is now the only place amounts are validated. The consequence that strict `xfail` tests document the current gaps no longer applies. The format error message now states that commas and spaces inside the number are not accepted.
 
 ---
 
@@ -301,7 +303,7 @@ A GitHub Actions workflow runs `pytest` on every push to `main` and every pull r
 
 **Date:** 09 December 2026
 
-**Status:** Accepted, implementation in the money-in-cents branch
+**Status:** Implemented
 
 ### Context
 Amounts are currently stored as floats (SQLite REAL). Most money arithmetic happens in SQL (`close_fully_repaid_loans`, `fetch_outstanding_loans`, `display_settlements`), and SQLite has no true decimal type: a DECIMAL column gets NUMERIC affinity, and values are processed as binary floating point. Storing decimal values as text does not help, because SQLite converts text to floating point when summing it.
@@ -337,11 +339,18 @@ Worked examples (each becomes a test):
 * `format_amount` output includes grouping commas from R1,000, so it is not parseable by `parse_amount` (see the amount format entry).
 * Passing the wrong type (a non-string to `parse_amount`, a non-integer or a `bool` to `format_amount`) is a programming error, not bad user input, so it raises `TypeError` and fails loudly. `ValueError` is reserved for bad user input, in line with the ValueError policy.
 
+**Update, 19 December 2026:**
+* Implemented. The four money columns (`contributions`, `loans`, `repayments`, `repayment_allocations`) are `amount_cents INTEGER`, and every query, insert and display call uses them.
+* Variables holding cents carry a `_cents` suffix, and variables holding typed text are named `amount_text`. The row keys `original`, `repaid` and `outstanding` returned by `fetch_outstanding_loans` also hold cents; their names are unchanged.
+* Wrong-type arguments to `parse_amount` and `format_amount` raise `TypeError`, as stated above. `ValueError` is only raised for bad user input.
+* The checks that nothing changed are the money tests and the seed figures (R2,250 available pool, R3,750 member entitlements).
+
 ---
 
 ## Maximum amount for a single entry is R1,000,000
 
 **Date:** 17 December 2026
+
 **Status:** Implemented
 
 ### Context
